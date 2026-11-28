@@ -53,6 +53,7 @@ export class ActorsService implements OnModuleInit {
           ON CONFLICT (id) DO UPDATE SET
             title = EXCLUDED.title,
             category_label = EXCLUDED.category_label,
+            avatar_icon = EXCLUDED.avatar_icon,
             affinities = EXCLUDED.affinities,
             voice_pitch = CASE WHEN arena_actors.voice_pitch = 1.0 THEN EXCLUDED.voice_pitch ELSE arena_actors.voice_pitch END,
             voice_rate = CASE WHEN arena_actors.voice_rate = 1.0 THEN EXCLUDED.voice_rate ELSE arena_actors.voice_rate END,

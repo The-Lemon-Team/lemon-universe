@@ -13,11 +13,19 @@ function createMockDb(rows: any[] = [], shouldThrow = false) {
   } as any;
 }
 
-test('ActorsService.findAll falls back to full 22 canonical character cards when DB is offline', async () => {
+test('ActorsService.findAll falls back to full 23 canonical character cards when DB is offline', async () => {
   const service = new ActorsService(createMockDb([], true));
   const cards = await service.findAll();
   assert.equal(cards.length, ACTORS_SEED.length);
-  assert.ok(cards.length >= 22);
+  assert.ok(cards.length >= 23);
+
+  const poseidon = cards.find((c) => c.id === 'actor-poseidon');
+  assert.ok(poseidon, 'Expected actor-poseidon card');
+  assert.equal(poseidon.avatarIcon, 'poseidon');
+
+  const berkhoven = cards.find((c) => c.id === 'actor-berkhoven');
+  assert.ok(berkhoven, 'Expected actor-berkhoven card');
+  assert.equal(berkhoven.avatarIcon, 'berkhoven');
 
   const akin = cards.find((c) => c.id === 'actor-akin');
   assert.ok(akin, 'Expected actor-akin card');
@@ -41,15 +49,21 @@ test('ActorsService.findAll filters by category, tower, and search query', async
 
   const earthActors = await service.findAll({ tower: 'EARTH' });
   assert.ok(earthActors.some((a) => a.id === 'actor-zeus'));
+  assert.ok(earthActors.some((a) => a.id === 'actor-neurobi'));
   assert.ok(earthActors.some((a) => a.id === 'actor-alisa'));
+  assert.ok(earthActors.some((a) => a.id === 'actor-yuka'));
+  assert.ok(earthActors.some((a) => a.id === 'actor-billionaire'));
 
   const airActors = await service.findAll({ tower: 'AIR' });
   assert.ok(airActors.some((a) => a.id === 'actor-easy'));
   assert.ok(airActors.some((a) => a.id === 'actor-yunosha'));
 
   const waterActors = await service.findAll({ tower: 'WATER' });
+  assert.ok(waterActors.some((a) => a.id === 'actor-antigravity-agent'));
   assert.ok(waterActors.some((a) => a.id === 'actor-berkhoven'));
   assert.ok(waterActors.some((a) => a.id === 'actor-poseidon'));
+  assert.ok(waterActors.some((a) => a.id === 'actor-jung'));
+  assert.ok(waterActors.some((a) => a.id === 'actor-jm-joint'));
 
   const ansy = await service.findOne('actor-ansy');
   assert.ok(ansy.affinities.includes('промо'));

@@ -31,9 +31,14 @@ import {
 export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiUrl;
+  private readonly projectSlug = 'lemon-universe';
 
   private profileHeaders(profileId?: string | null): HttpHeaders {
     return profileId ? new HttpHeaders({ 'x-profile-id': profileId }) : new HttpHeaders();
+  }
+
+  private projectHeaders(): HttpHeaders {
+    return new HttpHeaders({ 'x-project-slug': this.projectSlug });
   }
 
   getProfiles(): Observable<Profile[]> {
@@ -73,20 +78,24 @@ export class ApiService {
   }
 
   getFlows(opts?: { profileId?: string | null; scope?: string }): Observable<Flow[]> {
-    let params = new HttpParams();
+    let params = new HttpParams().set('projectSlug', this.projectSlug);
     if (opts?.profileId) params = params.set('profileId', opts.profileId);
     if (opts?.scope) params = params.set('scope', opts.scope);
-    return this.http.get<Flow[]>(`${this.base}/flows`, { params });
+    return this.http.get<Flow[]>(`${this.base}/flows`, { params, headers: this.projectHeaders() });
   }
 
   getFlowMetrics(profileId?: string | null): Observable<FlowMetrics> {
     let params = new HttpParams();
     if (profileId) params = params.set('profileId', profileId);
-    return this.http.get<FlowMetrics>(`${this.base}/flows/metrics`, { params });
+    return this.http.get<FlowMetrics>(`${this.base}/flows/metrics`, { params, headers: this.projectHeaders() });
   }
 
   createFlow(dto: CreateFlowPayload): Observable<Flow> {
-    return this.http.post<Flow>(`${this.base}/flows`, dto);
+    return this.http.post<Flow>(
+      `${this.base}/flows`,
+      { ...dto, projectSlug: this.projectSlug },
+      { headers: this.projectHeaders() },
+    );
   }
 
   deleteFlow(id: string): Observable<void> {

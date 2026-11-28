@@ -223,6 +223,50 @@ describe('detectMentionedActors', () => {
       isLead: false,
       voicesCount: 10,
     },
+    {
+      id: 'actor-poseidon',
+      handle: 'poseidon_ocean',
+      flowId: 'flow-actor-poseidon',
+      name: 'Посейдон',
+      title: 'Повелитель Океанических Глубин & Штормов · Башня Воды (WATER)',
+      avatarIcon: 'poseidon',
+      accentColor: 'cyan',
+      category: 'MYTHIC',
+      categoryLabel: 'Миф · Океан & Вода (WATER)',
+      rankLabel: 'Владыка Морей',
+      quote: 'Волны шепчут о великом шторме.',
+      paradoxPhilosophy: 'Неукротимая стихия',
+      favoriteDesire: 'Океанический бриз',
+      affinities: ['океан', 'вода', 'башня воды'],
+      traits: { charisma: 93, analytical: 84, rebelVersus: 85 },
+      voicePitch: 0.88,
+      voiceRate: 0.98,
+      sampleVoices: { support: 'Океан за!', counter: 'Без шторма!', paradox: 'Вода очищает!' },
+      isLead: false,
+      voicesCount: 7,
+    },
+    {
+      id: 'actor-berkhoven',
+      handle: 'berkhoven_friend',
+      flowId: 'flow-actor-berkhoven',
+      name: 'Берховен',
+      title: 'Еврей-Программист · Башня Воды (WATER)',
+      avatarIcon: 'berkhoven',
+      accentColor: 'indigo',
+      category: 'CYBER',
+      categoryLabel: 'Друг & Программист · Вода (WATER)',
+      rankLabel: 'Кошерный Сеньор',
+      quote: 'Хороший код пишется головой!',
+      paradoxPhilosophy: 'Душа компании',
+      favoriteDesire: 'Кодинг-сессия',
+      affinities: ['берховен', 'вода', 'башня воды'],
+      traits: { charisma: 98, analytical: 99, rebelVersus: 84 },
+      voicePitch: 1.0,
+      voiceRate: 1.04,
+      sampleVoices: { support: 'Скомпилировалось!', counter: 'Получше вариант!', paradox: 'Теплая идея!' },
+      isLead: false,
+      voicesCount: 8,
+    },
   ];
 
   it('should detect both Akin and Lemon Coder in "Кодин сессия с Акином + Программист из Lemon Team"', () => {
@@ -307,6 +351,15 @@ describe('detectMentionedActors', () => {
 
     const ids = detected.map((a) => a.id);
     expect(ids).toContain('actor-yuka');
+  });
+
+  it('should detect Poseidon and Berkhoven in "Посейдон и Берховен развивают Башню Воды"', () => {
+    const text = 'Посейдон и Берховен развивают Башню Воды';
+    const detected = detectMentionedActors(text, mockActors);
+
+    const ids = detected.map((a) => a.id);
+    expect(ids).toContain('actor-poseidon');
+    expect(ids).toContain('actor-berkhoven');
   });
 
   it('should return empty array for text with no mentions', () => {

@@ -164,6 +164,13 @@ export async function executeTimelinesMcpTool(
       const nowMsk = getMoscowNowFormatted();
       const dateKey = assertOptionalDateKey(args.dateKey, 'dateKey') ?? nowMsk.dateKey;
       const time = assertOptionalTimeHm(args.time, 'time') ?? nowMsk.time;
+      const normalizedBoard = boardId.toLowerCase();
+      const isAgentContext =
+        args.actorId === 'actor-antigravity-agent' ||
+        normalizedBoard === 'board-coding-sessions' ||
+        normalizedBoard === 'coding-sessions';
+      const effectiveProfileId =
+        resolvedProfileId || (isAgentContext ? DEFAULT_MCP_AGENT_PROFILE_ID : undefined);
 
       return backend.createNote(
         {
@@ -183,7 +190,7 @@ export async function executeTimelinesMcpTool(
           sharedWithGroup: Boolean(args.sharedWithGroup),
           crossRefs: Array.isArray(args.crossRefs) ? args.crossRefs : undefined,
         },
-        resolvedProfileId,
+        effectiveProfileId,
       );
     }
 
