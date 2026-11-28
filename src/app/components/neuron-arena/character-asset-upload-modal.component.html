@@ -1,0 +1,137 @@
+@if (isOpen()) {
+  <div
+    appModalOverlay
+    [appModalOverlayDismissable]="!submitting()"
+    (overlayClose)="onDismiss()"
+    class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+    aria-labelledby="showcase-upload-modal-title"
+  >
+    <div
+      (click)="$event.stopPropagation()"
+      class="w-full max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/40 shadow-xl overflow-hidden flex flex-col"
+    >
+      <header class="px-5 py-3.5 border-b border-outline-variant/20 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-rounded text-primary">add_photo_alternate</span>
+          <h2 id="showcase-upload-modal-title" class="font-headline-sm text-base font-bold text-on-surface">
+            Новый ассет в витрину · {{ actorName() }}
+          </h2>
+        </div>
+        <button
+          type="button"
+          (click)="onDismiss()"
+          aria-label="Закрыть"
+          class="p-1 rounded-lg hover:bg-surface-container-high text-on-surface-variant"
+        >
+          <span class="material-symbols-rounded text-lg">close</span>
+        </button>
+      </header>
+
+      <form (ngSubmit)="onSubmit()" class="p-5 flex flex-col gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="flex flex-col gap-1 text-xs font-label-ui text-on-surface-variant">
+            <span>Слот витрины</span>
+            <select
+              name="slot"
+              [(ngModel)]="slot"
+              class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+            >
+              <option value="HERO_BANNER">Баннер героя</option>
+              <option value="ATTENTION_HOOK">Привлечение внимания</option>
+              <option value="DECISION_CARD">Карточка для ИИ-решений</option>
+              <option value="VECTOR_EXAMPLE">Пример вектора развития</option>
+              <option value="GALLERY">Галерея</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 text-xs font-label-ui text-on-surface-variant">
+            <span>Намерение (для ИИ-агентов)</span>
+            <select
+              name="intent"
+              [(ngModel)]="intent"
+              class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+            >
+              <option value="showcase">showcase (витрина)</option>
+              <option value="support">support (поддержка)</option>
+              <option value="counter">counter (возражение)</option>
+              <option value="paradox">paradox (парадокс)</option>
+              <option value="summary">summary (сводка)</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="flex flex-col gap-1 text-xs font-label-ui text-on-surface-variant">
+          <span>Загрузить файл (в Media Hub)</span>
+          <input
+            type="file"
+            accept="image/*,video/*,audio/*"
+            (change)="onFileSelected($event)"
+            class="text-xs text-on-surface file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-primary/15 file:text-primary file:font-semibold"
+          />
+          @if (selectedFileName(); as fname) {
+            <span class="font-label-code-sm text-[11px] text-emerald-600">Выбран файл: {{ fname }}</span>
+          }
+        </label>
+
+        <label class="flex flex-col gap-1 text-xs font-label-ui text-on-surface-variant">
+          <span>Или прямая ссылка URL</span>
+          <input
+            type="url"
+            name="url"
+            [(ngModel)]="url"
+            placeholder="https://..."
+            class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+          />
+        </label>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input
+            type="text"
+            name="title"
+            [(ngModel)]="title"
+            placeholder="Название ассета"
+            class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+          />
+          <input
+            type="text"
+            name="vectorTag"
+            [(ngModel)]="vectorTag"
+            placeholder="Вектор (напр. wet-clouds-ui)"
+            class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+          />
+        </div>
+
+        <textarea
+          name="caption"
+          [(ngModel)]="caption"
+          rows="2"
+          placeholder="Описание или подсказка: когда агенту выбирать этот ассет..."
+          class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+        ></textarea>
+
+        <label class="inline-flex items-center gap-2 text-xs font-label-ui text-on-surface cursor-pointer">
+          <input type="checkbox" name="isFeatured" [(ngModel)]="isFeatured" class="rounded" />
+          <span>Закрепить в топе витрины (★)</span>
+        </label>
+
+        <footer class="pt-3 border-t border-outline-variant/20 flex justify-end gap-2">
+          <button
+            type="button"
+            (click)="onDismiss()"
+            [disabled]="submitting()"
+            class="px-3.5 py-2 rounded-xl bg-surface-container-high text-on-surface font-label-ui text-xs font-semibold"
+          >
+            Отмена
+          </button>
+          <button
+            type="submit"
+            [disabled]="submitting() || (!selectedFileName() && !url.trim())"
+            class="px-4 py-2 rounded-xl bg-primary text-on-primary font-label-ui text-xs font-bold disabled:opacity-50"
+          >
+            {{ submitting() ? 'Загрузка...' : 'Сохранить в витрину' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+  </div>
+}

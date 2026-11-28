@@ -896,7 +896,11 @@ export class TimelinesWorkspaceComponent {
     this.closeBoardModal();
   }
 
-  handleSaveBoardSettings(payload: { privacy: BoardPrivacy; boardMode: TimelineBoardMode }): void {
+  handleSaveBoardSettings(payload: {
+    privacy: BoardPrivacy;
+    boardMode: TimelineBoardMode;
+    allowAgents: boolean;
+  }): void {
     const b = this.activeBoard();
     if (!b) return;
     this.timelines.updateBoard(b.id, payload);

@@ -37,11 +37,27 @@ CREATE TABLE IF NOT EXISTS profiles (
   display_name TEXT NOT NULL,
   avatar_icon TEXT,
   player_type "PlayerType" NOT NULL DEFAULT 'HUMAN',
+  is_admin BOOLEAN NOT NULL DEFAULT FALSE,
   default_feed_slug TEXT,
   seasons_user_id TEXT,
   seasons_user_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS profile_api_tokens (
+  id UUID PRIMARY KEY,
+  profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  label TEXT,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_prefix TEXT NOT NULL,
+  scopes TEXT[] NOT NULL DEFAULT ARRAY['timelines:read', 'timelines:write', 'mcp:access'],
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_used_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS profile_api_tokens_profile_idx ON profile_api_tokens (profile_id);
 
 CREATE TABLE IF NOT EXISTS folders (
   id UUID PRIMARY KEY,
@@ -144,6 +160,7 @@ CREATE TABLE IF NOT EXISTS timeline_boards (
   board_kind "TimelineBoardKind" NOT NULL DEFAULT 'GLOBAL_DAY',
   board_mode "TimelineBoardMode" NOT NULL DEFAULT 'TIMELINE',
   privacy "BoardPrivacy" NOT NULL DEFAULT 'PRIVATE',
+  allow_agents BOOLEAN NOT NULL DEFAULT TRUE,
   owner_profile_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
   default_actor_id TEXT,
   is_archived BOOLEAN NOT NULL DEFAULT FALSE,
@@ -376,7 +393,7 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- 9. Initial Seed Data: Multiple TimeLine Boards & Members
-INSERT INTO timeline_boards (id, slug, title, description, icon, color_theme, vibe_id, board_kind, board_mode, privacy, owner_profile_id, default_actor_id, flow_id, seasons_stream_slug, seasons_feed_slug, is_default)
+INSERT INTO timeline_boards (id, slug, title, description, icon, color_theme, vibe_id, board_kind, board_mode, privacy, allow_agents, owner_profile_id, default_actor_id, flow_id, seasons_stream_slug, seasons_feed_slug, is_default)
 VALUES
   (
     'board-global-day',
@@ -389,6 +406,7 @@ VALUES
     'GLOBAL_DAY',
     'PARTY_CLOUD',
     'PUBLIC',
+    TRUE,
     '1f3e6a64-721c-4d1d-8d52-6c3f4e30d30b',
     'actor-alexey',
     'c0000001-0000-4000-8000-000000000001',
@@ -407,6 +425,7 @@ VALUES
     'CODING_SESSIONS',
     'AGENT_SUMMARY',
     'PUBLIC',
+    TRUE,
     'a7e49c10-9100-4b22-a811-9000a6e17001',
     'actor-antigravity-agent',
     'c0000001-0000-4000-8000-000000000002',
@@ -425,6 +444,7 @@ VALUES
     'CUSTOM_PROJECT',
     'DIARY',
     'PRIVATE',
+    FALSE,
     '1f3e6a64-721c-4d1d-8d52-6c3f4e30d30b',
     'actor-alexey',
     NULL,
@@ -443,6 +463,7 @@ VALUES
     'CUSTOM_PROJECT',
     'TIMELINE',
     'PUBLIC',
+    TRUE,
     '1f3e6a64-721c-4d1d-8d52-6c3f4e30d30b',
     'actor-alexey',
     NULL,

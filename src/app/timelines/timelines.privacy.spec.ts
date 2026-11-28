@@ -107,4 +107,27 @@ describe('TimeLines Privacy & Cross-Link Rules', () => {
     expect(res.allowed).toBeFalse();
     expect(res.reason).toContain('разные уровни приватности');
   });
+
+  it('should require explicit membership for global admin on PRIVATE boards and block allowAgents=false for agents/admins', () => {
+    const privateBoardA = makeBoard({ id: 'board-priv-a', privacy: 'PRIVATE', ownerProfileId: HUMAN_ID });
+    const privateBoardB = makeBoard({ id: 'board-priv-b', privacy: 'PRIVATE', ownerProfileId: HUMAN_ID });
+    const strictDiary = makeBoard({
+      id: 'board-personal-diary',
+      privacy: 'PRIVATE',
+      allowAgents: false,
+      ownerProfileId: HUMAN_ID,
+    });
+    const publicBoard = makeBoard({ id: 'board-pub-a', privacy: 'PUBLIC', ownerProfileId: HUMAN_ID });
+
+    expect(canViewBoard(privateBoardA, STRANGER_ID, true)).toBeFalse();
+    expect(canPostToBoard(privateBoardA, STRANGER_ID, true)).toBeFalse();
+    expect(canManageBoardMembers(privateBoardA, STRANGER_ID, true)).toBeFalse();
+    expect(validateCrossLinkAccess(privateBoardA, privateBoardB, STRANGER_ID, true).allowed).toBeFalse();
+    expect(validateCrossLinkAccess(privateBoardA, publicBoard, STRANGER_ID, true).allowed).toBeFalse();
+
+    expect(canViewBoard(strictDiary, HUMAN_ID, { isAdmin: false, isAgent: false })).toBeTrue();
+    expect(canViewBoard(strictDiary, HUMAN_ID, { isMcp: true })).toBeFalse();
+    expect(canViewBoard(strictDiary, AGENT_ID, { isAgent: true })).toBeFalse();
+    expect(canPostToBoard(strictDiary, HUMAN_ID, { isTokenAuth: true })).toBeFalse();
+  });
 });

@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
 import {
   ApiBody,
@@ -17,6 +18,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
+import type { AuthenticatedRequest } from '../auth/auth-context.middleware';
 import {
   AgentSummaryDto,
   CreateBoardDto,
@@ -28,13 +30,23 @@ import {
   UpdateNoteDto,
   UpsertBoardMemberDto,
 } from './timelines.dto';
-import { TimelinesService } from './timelines.service';
+import { TimelinesAccessOptions, TimelinesService } from './timelines.service';
 
 @ApiTags('timelines')
 @ApiHeader({ name: 'x-profile-id', required: false, description: 'Active profile UUID' })
 @Controller('timelines')
 export class TimelinesController {
   constructor(private readonly timelinesService: TimelinesService) {}
+
+  private buildAccessOptions(
+    req?: AuthenticatedRequest,
+    mcpClientHeader?: string,
+  ): TimelinesAccessOptions {
+    return {
+      isMcp: mcpClientHeader === 'true' || mcpClientHeader === '1',
+      isTokenAuth: Boolean(req?.authProfile),
+    };
+  }
 
   @Get('boards')
   @ApiOperation({ summary: 'List visible TimeLine boards' })
@@ -44,10 +56,13 @@ export class TimelinesController {
     @Headers('x-profile-id') headerProfileId?: string,
     @Query('profileId') queryProfileId?: string,
     @Query('includeArchived') includeArchived?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
     return this.timelinesService.getBoards(
       this.timelinesService.resolveProfileId(headerProfileId, queryProfileId),
       includeArchived === 'true',
+      this.buildAccessOptions(req, mcpClientHeader),
     );
   }
 
@@ -57,8 +72,14 @@ export class TimelinesController {
   createBoard(
     @Body() dto: CreateBoardDto,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.createBoard(dto, headerProfileId);
+    return this.timelinesService.createBoard(
+      dto,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Get('actors/stats')
@@ -69,10 +90,13 @@ export class TimelinesController {
     @Headers('x-profile-id') headerProfileId?: string,
     @Query('profileId') queryProfileId?: string,
     @Query('boardId') boardId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
     return this.timelinesService.getActorStats({
       profileId: this.timelinesService.resolveProfileId(headerProfileId, queryProfileId),
       boardId,
+      accessOpts: this.buildAccessOptions(req, mcpClientHeader),
     });
   }
 
@@ -84,10 +108,13 @@ export class TimelinesController {
     @Param('boardIdOrSlug') boardIdOrSlug: string,
     @Headers('x-profile-id') headerProfileId?: string,
     @Query('profileId') queryProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
     return this.timelinesService.getBoard(
       boardIdOrSlug,
       this.timelinesService.resolveProfileId(headerProfileId, queryProfileId),
+      this.buildAccessOptions(req, mcpClientHeader),
     );
   }
 
@@ -119,6 +146,8 @@ export class TimelinesController {
     @Query('offset') offset?: string,
     @Query('order') order?: 'latest' | 'chronological',
     @Query('compact') compact?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
     return this.timelinesService.getNotes({
       profileId: this.timelinesService.resolveProfileId(headerProfileId, queryProfileId),
@@ -133,6 +162,7 @@ export class TimelinesController {
       offset,
       order,
       compact,
+      accessOpts: this.buildAccessOptions(req, mcpClientHeader),
     });
   }
 
@@ -144,8 +174,15 @@ export class TimelinesController {
     @Param('boardId') boardId: string,
     @Body() dto: UpdateBoardDto,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.updateBoard(boardId, dto, headerProfileId);
+    return this.timelinesService.updateBoard(
+      boardId,
+      dto,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Delete('boards/:boardId')
@@ -154,8 +191,14 @@ export class TimelinesController {
   deleteBoard(
     @Param('boardId') boardId: string,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.deleteBoard(boardId, headerProfileId);
+    return this.timelinesService.deleteBoard(
+      boardId,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Get('boards/:boardId/members')
@@ -166,10 +209,13 @@ export class TimelinesController {
     @Param('boardId') boardId: string,
     @Headers('x-profile-id') headerProfileId?: string,
     @Query('profileId') queryProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
     return this.timelinesService.getBoardMembers(
       boardId,
       this.timelinesService.resolveProfileId(headerProfileId, queryProfileId),
+      this.buildAccessOptions(req, mcpClientHeader),
     );
   }
 
@@ -181,8 +227,15 @@ export class TimelinesController {
     @Param('boardId') boardId: string,
     @Body() dto: UpsertBoardMemberDto,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.addOrUpdateBoardMember(boardId, dto, headerProfileId);
+    return this.timelinesService.addOrUpdateBoardMember(
+      boardId,
+      dto,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Delete('boards/:boardId/members/:profileId')
@@ -193,8 +246,15 @@ export class TimelinesController {
     @Param('boardId') boardId: string,
     @Param('profileId') targetProfileId: string,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.removeBoardMember(boardId, targetProfileId, headerProfileId);
+    return this.timelinesService.removeBoardMember(
+      boardId,
+      targetProfileId,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Get('notes')
@@ -225,6 +285,8 @@ export class TimelinesController {
     @Query('offset') offset?: string,
     @Query('order') order?: 'latest' | 'chronological',
     @Query('compact') compact?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
     return this.timelinesService.getNotes({
       profileId: this.timelinesService.resolveProfileId(headerProfileId, queryProfileId),
@@ -239,6 +301,7 @@ export class TimelinesController {
       offset,
       order,
       compact,
+      accessOpts: this.buildAccessOptions(req, mcpClientHeader),
     });
   }
 
@@ -250,10 +313,13 @@ export class TimelinesController {
     @Param('noteId') noteId: string,
     @Headers('x-profile-id') headerProfileId?: string,
     @Query('profileId') queryProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
     return this.timelinesService.getNoteById(
       noteId,
       this.timelinesService.resolveProfileId(headerProfileId, queryProfileId),
+      this.buildAccessOptions(req, mcpClientHeader),
     );
   }
 
@@ -263,8 +329,14 @@ export class TimelinesController {
   createNote(
     @Body() body: CreateNoteDto,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.createNote(body, headerProfileId);
+    return this.timelinesService.createNote(
+      body,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Patch('notes/:noteId')
@@ -275,8 +347,15 @@ export class TimelinesController {
     @Param('noteId') noteId: string,
     @Body() dto: UpdateNoteDto,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.updateNote(noteId, dto, headerProfileId);
+    return this.timelinesService.updateNote(
+      noteId,
+      dto,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Patch('notes/:noteId/pin')
@@ -287,8 +366,15 @@ export class TimelinesController {
     @Param('noteId') noteId: string,
     @Body() dto: PinNoteDto,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.pinNote(noteId, Boolean(dto?.isPinned), headerProfileId);
+    return this.timelinesService.pinNote(
+      noteId,
+      Boolean(dto?.isPinned),
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Post('notes/:noteId/sync-seasons')
@@ -297,8 +383,14 @@ export class TimelinesController {
   syncNoteToSeasons(
     @Param('noteId') noteId: string,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.syncNoteToSeasons(noteId, headerProfileId);
+    return this.timelinesService.syncNoteToSeasons(
+      noteId,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Post('notes/:noteId/share')
@@ -309,8 +401,15 @@ export class TimelinesController {
     @Param('noteId') noteId: string,
     @Body() dto: ShareNoteGroupDto,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.shareNoteWithBoardGroup(noteId, dto, headerProfileId);
+    return this.timelinesService.shareNoteWithBoardGroup(
+      noteId,
+      dto,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Delete('notes/:noteId')
@@ -319,8 +418,14 @@ export class TimelinesController {
   deleteNote(
     @Param('noteId') noteId: string,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.deleteNote(noteId, headerProfileId);
+    return this.timelinesService.deleteNote(
+      noteId,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Get('cross-links/candidates')
@@ -331,10 +436,13 @@ export class TimelinesController {
     @Query('sourceBoardId') sourceBoardId: string,
     @Headers('x-profile-id') headerProfileId?: string,
     @Query('profileId') queryProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
     return this.timelinesService.getCrossLinkCandidates(
       sourceBoardId,
       this.timelinesService.resolveProfileId(headerProfileId, queryProfileId),
+      this.buildAccessOptions(req, mcpClientHeader),
     );
   }
 
@@ -344,14 +452,29 @@ export class TimelinesController {
   createCrossLink(
     @Body() dto: CreateCrossLinkDto,
     @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
   ) {
-    return this.timelinesService.createCrossLink(dto, headerProfileId);
+    return this.timelinesService.createCrossLink(
+      dto,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 
   @Post('agent/summary')
   @ApiOperation({ summary: 'Post an AI agent summary note with optional cross-linked anchor on target board' })
   @ApiBody({ type: AgentSummaryDto })
-  postAgentSummary(@Body() dto: AgentSummaryDto) {
-    return this.timelinesService.postAgentSummary(dto);
+  postAgentSummary(
+    @Body() dto: AgentSummaryDto,
+    @Headers('x-profile-id') headerProfileId?: string,
+    @Req() req?: AuthenticatedRequest,
+    @Headers('x-mcp-client') mcpClientHeader?: string,
+  ) {
+    return this.timelinesService.postAgentSummary(
+      dto,
+      headerProfileId,
+      this.buildAccessOptions(req, mcpClientHeader),
+    );
   }
 }

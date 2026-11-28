@@ -38,6 +38,8 @@ const TIME_PATTERN = '^\\d{2}:\\d{2}$';
 
 export const TIMELINES_MCP_INSTRUCTIONS =
   'Lemon Universe TimeLines MCP Server. ' +
+  'Authenticate remotely via `Authorization: Bearer <token>` or `x-api-key: <token>` header. ' +
+  'Caller identity is locked by the server; private boards require explicit membership, and personal diaries with agent access disabled are strictly excluded from MCP. ' +
   'Use list_boards / get_board to inspect boards, get_timeline_notes / get_latest_timeline_notes to read notes of a specific timeline (accepts board ID or slug), ' +
   'post_note / post_agent_summary to publish structured reports (defaults to Europe/Moscow date/time and resolves actor metadata by actorId), ' +
   'and create_cross_link to link notes across boards. Weather module is intentionally excluded at this stage.';
@@ -49,7 +51,7 @@ export const TIMELINES_MCP_TOOLS: McpToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        profileId: { type: 'string', description: 'Optional caller profile UUID (defaults to system human profile).' },
+        profileId: { type: 'string', description: 'Optional caller profile UUID (locked to authenticated/agent MCP identity).' },
         includeArchived: { type: 'boolean', description: 'Include archived boards (default: false).', default: false },
       },
     },
@@ -199,6 +201,7 @@ export const TIMELINES_MCP_TOOLS: McpToolDefinition[] = [
         time: { type: 'string', pattern: TIME_PATTERN, description: 'Time HH:mm (defaults to current time in Europe/Moscow).' },
         moodEmoji: { type: 'string', default: '💭', description: 'Mood emoji.' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Tags (merged with inline #hashtags from text).' },
+        mediaAssetIds: { type: 'array', items: { type: 'string' }, description: 'Showcase or Media Hub asset IDs to attach to this note.' },
         replyToNoteId: { type: 'string', description: 'Optional parent note ID to reply to.' },
         sharedWithGroup: { type: 'boolean', default: false, description: 'Share synced Seasons note with board group.' },
         crossRefs: {
@@ -301,6 +304,7 @@ export const TIMELINES_MCP_TOOLS: McpToolDefinition[] = [
         dateKey: { type: 'string', pattern: DATE_PATTERN, description: 'Date YYYY-MM-DD (defaults to today in Europe/Moscow).' },
         time: { type: 'string', pattern: TIME_PATTERN, description: 'Time HH:mm (defaults to current time in Europe/Moscow).' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Tags.' },
+        mediaAssetIds: { type: 'array', items: { type: 'string' }, description: 'Showcase or Media Hub asset IDs to attach to the agent summary.' },
         relationLabel: { type: 'string', description: 'Custom cross-link label.' },
         createAnchorOnTarget: { type: 'boolean', default: true, description: 'Create an anchor note on targetBoardId when targetNoteId is omitted.' },
       },
@@ -318,6 +322,30 @@ export const TIMELINES_MCP_TOOLS: McpToolDefinition[] = [
         search: { type: 'string', description: 'Search by actor id, handle, name, title, or affinities.' },
         isLead: { type: 'boolean', description: 'Filter lead characters.' },
       },
+    },
+  },
+  {
+    name: 'get_character_showcase',
+    description:
+      'Get a character Showcase (curated visual assets, worldview notes, development vectors, and Seasons feed) for decision rendering and persona context.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        actor: { type: 'string', description: 'Character ID or handle (e.g. "actor-alisa", "alisa_quantum").' },
+        slot: {
+          type: 'string',
+          enum: ['HERO_BANNER', 'ATTENTION_HOOK', 'VECTOR_EXAMPLE', 'DECISION_CARD', 'GALLERY'],
+          description: 'Optional showcase slot filter.',
+        },
+        intent: {
+          type: 'string',
+          enum: ['showcase', 'support', 'counter', 'paradox', 'summary'],
+          description: 'Optional semantic intent filter for agent decision rendering.',
+        },
+        vectorTag: { type: 'string', description: 'Optional development vector tag filter.' },
+        includeSeasons: { type: 'boolean', default: false, description: 'Also query live notes from Lemon Seasons character feed.' },
+      },
+      required: ['actor'],
     },
   },
   {

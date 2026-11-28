@@ -49,12 +49,15 @@ export class ProjectariumLinksService {
     if (!Array.isArray(boardIds) || boardIds.length === 0) {
       throw new BadRequestException('Укажите хотя бы один TimeLine (boardIds).');
     }
-    const members = await this.timelines.fetchAllMembers();
+    const [members, isAdmin] = await Promise.all([
+      this.timelines.fetchAllMembers(),
+      this.timelines.isAdminProfile(profileId),
+    ]);
     const resolved: string[] = [];
     for (const ref of Array.from(new Set(boardIds))) {
       const board = await this.timelines.fetchBoardRow(ref);
       if (!board) throw new NotFoundException(`TimeLine '${ref}' не найден`);
-      if (!canManageBoardMembers(board, profileId, members)) {
+      if (!canManageBoardMembers(board, profileId, members, isAdmin)) {
         throw new ForbiddenException(`Нет прав привязывать TimeLine '${board.title}'.`);
       }
       resolved.push(board.id);
@@ -133,14 +136,17 @@ export class ProjectariumLinksService {
         WHERE ($1::text IS NULL OR stand_slug = $1) ORDER BY created_at DESC`,
       [standSlug ?? null],
     );
-    const members = await this.timelines.fetchAllMembers();
+    const [members, isAdmin] = await Promise.all([
+      this.timelines.fetchAllMembers(),
+      this.timelines.isAdminProfile(profileId),
+    ]);
     const result: any[] = [];
     for (const { id } of rows) {
       const link = await this.loadLink(id);
       const visible = await Promise.all(
         link.boardIds.map(async (b: string) => {
           const board = await this.timelines.fetchBoardRow(b);
-          return board && canManageBoardMembers(board, profileId, members);
+          return board && canManageBoardMembers(board, profileId, members, isAdmin);
         }),
       );
       if (visible.length > 0 && visible.every(Boolean)) result.push(link);

@@ -184,6 +184,7 @@ export class ApiService {
       vibeId?: string;
       boardMode?: TimelineBoardMode;
       privacy?: BoardPrivacy;
+      allowAgents?: boolean;
       defaultActorId?: string | null;
       seasonsFeedSlug?: string;
       isArchived?: boolean;

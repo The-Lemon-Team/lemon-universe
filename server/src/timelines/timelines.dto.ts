@@ -35,6 +35,9 @@ export class CreateBoardDto {
   @ApiPropertyOptional({ description: 'Privacy contour', enum: ['PUBLIC', 'PRIVATE'], default: 'PRIVATE' })
   privacy?: BoardPrivacy;
 
+  @ApiPropertyOptional({ description: 'Whether AI agents and MCP tools may access this board', default: true })
+  allowAgents?: boolean;
+
   @ApiPropertyOptional({ description: 'Owner profile UUID' })
   ownerProfileId?: string;
 
@@ -78,6 +81,9 @@ export class UpdateBoardDto {
 
   @ApiPropertyOptional({ description: 'Board privacy', enum: ['PUBLIC', 'PRIVATE'] })
   privacy?: BoardPrivacy;
+
+  @ApiPropertyOptional({ description: 'Whether AI agents and MCP tools may access this board' })
+  allowAgents?: boolean;
 
   @ApiPropertyOptional({ description: 'Default actor ID or null to clear', nullable: true })
   defaultActorId?: string | null;
@@ -183,6 +189,9 @@ export class CreateNoteDto {
 
   @ApiPropertyOptional({ description: 'Media attachments array', type: [Object] })
   mediaAttachments?: any[];
+
+  @ApiPropertyOptional({ description: 'Showcase or Media Hub asset IDs to resolve and attach automatically', type: [String] })
+  mediaAssetIds?: string[];
 
   @ApiPropertyOptional({ description: 'Reply target note ID' })
   replyToNoteId?: string;
@@ -300,6 +309,9 @@ export class AgentSummaryDto {
 
   @ApiPropertyOptional({ description: 'Media attachments', type: [Object] })
   mediaAttachments?: any[];
+
+  @ApiPropertyOptional({ description: 'Showcase or Media Hub asset IDs to attach to the agent summary', type: [String] })
+  mediaAssetIds?: string[];
 
   @ApiPropertyOptional({ description: 'Custom cross-link label' })
   relationLabel?: string;

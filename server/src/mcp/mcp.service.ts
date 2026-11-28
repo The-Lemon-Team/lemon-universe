@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { OpenAPIObject } from '@nestjs/swagger';
+import { ActorsShowcaseService } from '../actors/actors-showcase.service';
 import { ActorsService } from '../actors/actors.service';
 import { ProfilesService } from '../profiles/profiles.service';
 import { TimelinesService } from '../timelines/timelines.service';
@@ -11,7 +12,8 @@ import {
   TIMELINES_MCP_INSTRUCTIONS,
   TIMELINES_MCP_TOOLS,
 } from './timelines-mcp.contract';
-import { executeTimelinesMcpTool, TimelinesMcpBackend } from './timelines-mcp.executor';
+import { executeTimelinesMcpTool, McpExecutionOptions, TimelinesMcpBackend } from './timelines-mcp.executor';
+import type { TimelinesAccessOptions } from '../timelines/timelines.service';
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -34,39 +36,57 @@ export class McpService {
   private readonly logger = new Logger(McpService.name);
   private tools: McpToolDefinition[] = TIMELINES_MCP_TOOLS;
   private syncReport: SwaggerMcpSyncReport | null = null;
-  private readonly backend: TimelinesMcpBackend;
 
   constructor(
     private readonly timelinesService: TimelinesService,
     private readonly actorsService: ActorsService,
     private readonly profilesService: ProfilesService,
-  ) {
-    this.backend = {
+    @Optional() private readonly actorsShowcaseService?: ActorsShowcaseService,
+  ) {}
+
+  private buildBackend(accessOpts?: TimelinesAccessOptions): TimelinesMcpBackend {
+    return {
       listBoards: ({ profileId, includeArchived }) =>
-        this.timelinesService.getBoards(profileId, includeArchived),
-      getBoard: (board, profileId) => this.timelinesService.getBoard(board, profileId),
-      createBoard: (dto, profileId) => this.timelinesService.createBoard(dto as any, profileId),
+        this.timelinesService.getBoards(profileId, includeArchived, accessOpts),
+      getBoard: (board, profileId) => this.timelinesService.getBoard(board, profileId, accessOpts),
+      createBoard: (dto, profileId) =>
+        this.timelinesService.createBoard(dto as any, profileId, accessOpts),
       updateBoard: (board, dto, profileId) =>
-        this.timelinesService.updateBoard(board, dto as any, profileId),
+        this.timelinesService.updateBoard(board, dto as any, profileId, accessOpts),
       getBoardMembers: (board, profileId) =>
-        this.timelinesService.getBoardMembers(board, profileId),
+        this.timelinesService.getBoardMembers(board, profileId, accessOpts),
       upsertBoardMember: (board, dto, profileId) =>
-        this.timelinesService.addOrUpdateBoardMember(board, dto as any, profileId),
+        this.timelinesService.addOrUpdateBoardMember(board, dto as any, profileId, accessOpts),
       removeBoardMember: (board, targetProfileId, profileId) =>
-        this.timelinesService.removeBoardMember(board, targetProfileId, profileId),
-      getNotes: (opts) => this.timelinesService.getNotes(opts),
-      getNoteById: (noteId, profileId) => this.timelinesService.getNoteById(noteId, profileId),
-      createNote: (dto, profileId) => this.timelinesService.createNote(dto, profileId),
+        this.timelinesService.removeBoardMember(board, targetProfileId, profileId, accessOpts),
+      getNotes: (opts) => this.timelinesService.getNotes(opts, accessOpts),
+      getNoteById: (noteId, profileId) =>
+        this.timelinesService.getNoteById(noteId, profileId, accessOpts),
+      createNote: (dto, profileId) => this.timelinesService.createNote(dto, profileId, accessOpts),
       updateNote: (noteId, dto, profileId) =>
-        this.timelinesService.updateNote(noteId, dto as any, profileId),
+        this.timelinesService.updateNote(noteId, dto as any, profileId, accessOpts),
       pinNote: (noteId, isPinned, profileId) =>
-        this.timelinesService.pinNote(noteId, isPinned, profileId),
-      deleteNote: (noteId, profileId) => this.timelinesService.deleteNote(noteId, profileId),
+        this.timelinesService.pinNote(noteId, isPinned, profileId, accessOpts),
+      deleteNote: (noteId, profileId) =>
+        this.timelinesService.deleteNote(noteId, profileId, accessOpts),
       createCrossLink: (dto, profileId) =>
-        this.timelinesService.createCrossLink(dto as any, profileId),
-      postAgentSummary: (dto) => this.timelinesService.postAgentSummary(dto as any),
+        this.timelinesService.createCrossLink(dto as any, profileId, accessOpts),
+      postAgentSummary: (dto) =>
+        this.timelinesService.postAgentSummary(dto as any, dto.agentProfileId, accessOpts),
       listActors: (query) => this.actorsService.findAll(query),
-      getActorStats: (opts) => this.timelinesService.getActorStats(opts),
+      getCharacterShowcase: (actor, query) => {
+        if (!this.actorsShowcaseService) {
+          throw new Error('ActorsShowcaseService is unavailable.');
+        }
+        return this.actorsShowcaseService.getShowcase(actor, {
+          slot: query?.slot,
+          intent: query?.intent,
+          vectorTag: query?.vectorTag,
+          includeSeasons: query?.includeSeasons === 'true',
+          profileId: query?.profileId,
+        });
+      },
+      getActorStats: (opts) => this.timelinesService.getActorStats(opts, accessOpts),
       listProfiles: () => this.profilesService.findAll(),
       upsertProfile: (dto) => this.profilesService.create(dto as any),
     };
@@ -107,7 +127,11 @@ export class McpService {
     return crypto.randomUUID();
   }
 
-  async handleJsonRpc(request: JsonRpcRequest): Promise<JsonRpcResponse | null> {
+  async handleJsonRpc(
+    request: JsonRpcRequest,
+    defaultProfileId?: string,
+    options?: McpExecutionOptions & TimelinesAccessOptions,
+  ): Promise<JsonRpcResponse | null> {
     if (!request || typeof request !== 'object' || typeof request.method !== 'string') {
       return {
         jsonrpc: '2.0',
@@ -176,7 +200,18 @@ export class McpService {
       }
 
       try {
-        const result = await executeTimelinesMcpTool(this.backend, toolName, toolArgs);
+        const backend = this.buildBackend(
+          options?.isMcp || options?.isTokenAuth !== undefined
+            ? { isMcp: options?.isMcp ?? true, isTokenAuth: options?.isTokenAuth }
+            : undefined,
+        );
+        const result = await executeTimelinesMcpTool(
+          backend,
+          toolName,
+          toolArgs,
+          defaultProfileId,
+          options?.lockProfileId ? { lockProfileId: true } : undefined,
+        );
         if (isNotification) return null;
         return {
           jsonrpc: '2.0',

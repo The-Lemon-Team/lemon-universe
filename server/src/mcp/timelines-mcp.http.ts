@@ -11,15 +11,33 @@ import * as http from 'node:http';
 import { TIMELINES_MCP_TOOLS } from './timelines-mcp.contract';
 import {
   createHttpTimelinesMcpBackend,
+  DEFAULT_MCP_AGENT_PROFILE_ID,
   handleStdioRequest,
+  McpHttpRequestAuth,
+  verifyUpstreamMcpAuth,
 } from './timelines-mcp.stdio';
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-profile-id, Mcp-Session-Id, Accept',
+  'Access-Control-Allow-Headers':
+    'Content-Type, Authorization, x-api-key, x-admin-token, x-profile-id, Mcp-Session-Id, Accept',
   'Access-Control-Expose-Headers': 'Mcp-Session-Id',
 };
+
+function firstHeader(value: string | string[] | undefined): string | undefined {
+  if (Array.isArray(value)) return value[0]?.trim() || undefined;
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function extractMcpRequestAuth(req: http.IncomingMessage): McpHttpRequestAuth {
+  return {
+    authorization: firstHeader(req.headers['authorization']),
+    apiKey: firstHeader(req.headers['x-api-key']),
+    adminToken: firstHeader(req.headers['x-admin-token']),
+    profileId: firstHeader(req.headers['x-profile-id']),
+  };
+}
 
 function writeJson(
   res: http.ServerResponse,
@@ -56,8 +74,6 @@ function readJsonBody(req: http.IncomingMessage): Promise<any> {
 }
 
 export function createTimelinesMcpHttpServer(): http.Server {
-  const backend = createHttpTimelinesMcpBackend();
-
   return http.createServer(async (req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
     const method = (req.method || 'GET').toUpperCase();
@@ -108,6 +124,24 @@ export function createTimelinesMcpHttpServer(): http.Server {
       }
 
       if (method === 'POST') {
+        const requestAuth = extractMcpRequestAuth(req);
+        let lockedProfileId = DEFAULT_MCP_AGENT_PROFILE_ID;
+
+        if (requestAuth.authorization || requestAuth.apiKey || requestAuth.adminToken) {
+          const authCheck = await verifyUpstreamMcpAuth(requestAuth);
+          if (!authCheck.ok) {
+            writeJson(res, authCheck.status === 401 ? 401 : 502, {
+              statusCode: authCheck.status,
+              error: authCheck.status === 401 ? 'Unauthorized' : 'Bad Gateway',
+              message: authCheck.message || 'Authentication failed',
+            });
+            return;
+          }
+          if (authCheck.profileId) {
+            lockedProfileId = authCheck.profileId;
+          }
+        }
+
         let payload: any;
         try {
           payload = await readJsonBody(req);
@@ -120,6 +154,11 @@ export function createTimelinesMcpHttpServer(): http.Server {
           return;
         }
 
+        const backend = createHttpTimelinesMcpBackend({
+          authorization: requestAuth.authorization,
+          apiKey: requestAuth.apiKey,
+          adminToken: requestAuth.adminToken,
+        });
         const isBatch = Array.isArray(payload);
         const requests = isBatch ? payload : [payload];
         const incomingSession = String(req.headers['mcp-session-id'] || '').trim();
@@ -128,7 +167,9 @@ export function createTimelinesMcpHttpServer(): http.Server {
 
         const responses: Record<string, unknown>[] = [];
         for (const item of requests) {
-          const response = await handleStdioRequest(backend, item);
+          const response = await handleStdioRequest(backend, item, lockedProfileId, {
+            lockProfileId: true,
+          });
           if (response !== null) {
             responses.push(response);
           }

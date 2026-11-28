@@ -21,10 +21,17 @@ export interface TimelinesMcpBackend {
   createCrossLink(dto: Record<string, any>, profileId?: string): Promise<any>;
   postAgentSummary(dto: Record<string, any>): Promise<any>;
   listActors(query: Record<string, any>): Promise<any>;
+  getCharacterShowcase?(actor: string, query?: Record<string, any>): Promise<any>;
   getActorStats(opts: { boardId?: string; profileId?: string }): Promise<any>;
   listProfiles(): Promise<any>;
   upsertProfile(dto: Record<string, any>): Promise<any>;
 }
+
+export interface McpExecutionOptions {
+  lockProfileId?: boolean;
+}
+
+const DEFAULT_MCP_AGENT_PROFILE_ID = 'a7e49c10-9100-4b22-a811-9000a6e17001';
 
 function requireNonEmptyString(value: unknown, fieldName: string): string {
   const str = typeof value === 'string' ? value.trim() : '';
@@ -39,18 +46,33 @@ export async function executeTimelinesMcpTool(
   backend: TimelinesMcpBackend,
   name: string,
   rawArgs: Record<string, any> = {},
+  defaultProfileId?: string,
+  options?: McpExecutionOptions,
 ): Promise<unknown> {
   const args = rawArgs ?? {};
+  const explicitArgProfileId =
+    typeof args.profileId === 'string' && args.profileId.trim() ? args.profileId.trim() : undefined;
+
+  let resolvedProfileId: string | undefined;
+  if (options?.lockProfileId) {
+    const lockedId = defaultProfileId?.trim() || DEFAULT_MCP_AGENT_PROFILE_ID;
+    if (explicitArgProfileId && explicitArgProfileId !== lockedId) {
+      throw new Error('MCP caller identity is locked; overriding profileId is not allowed.');
+    }
+    resolvedProfileId = lockedId;
+  } else {
+    resolvedProfileId = explicitArgProfileId || defaultProfileId?.trim() || undefined;
+  }
 
   switch (name) {
     case 'list_boards':
       return backend.listBoards({
-        profileId: args.profileId,
+        profileId: resolvedProfileId,
         includeArchived: Boolean(args.includeArchived),
       });
 
     case 'get_board':
-      return backend.getBoard(requireNonEmptyString(args.board, 'board'), args.profileId);
+      return backend.getBoard(requireNonEmptyString(args.board, 'board'), resolvedProfileId);
 
     case 'create_board':
       return backend.createBoard(
@@ -66,20 +88,20 @@ export async function executeTimelinesMcpTool(
           defaultActorId: args.defaultActorId,
           memberProfileIds: Array.isArray(args.memberProfileIds) ? args.memberProfileIds : undefined,
         },
-        args.profileId,
+        resolvedProfileId,
       );
 
     case 'update_board': {
       const board = requireNonEmptyString(args.board, 'board');
-      const { board: _b, profileId, ...rest } = args;
-      return backend.updateBoard(board, rest, profileId);
+      const { board: _b, profileId: _p, ...rest } = args;
+      return backend.updateBoard(board, rest, resolvedProfileId);
     }
 
     case 'manage_board_members': {
       const action = requireNonEmptyString(args.action, 'action');
       const board = requireNonEmptyString(args.board, 'board');
       if (action === 'list') {
-        return backend.getBoardMembers(board, args.profileId);
+        return backend.getBoardMembers(board, resolvedProfileId);
       }
       if (action === 'upsert') {
         const targetProfileId = requireNonEmptyString(args.targetProfileId, 'targetProfileId');
@@ -91,12 +113,12 @@ export async function executeTimelinesMcpTool(
             canPost: args.canPost ?? true,
             canCrossLink: args.canCrossLink ?? true,
           },
-          args.profileId,
+          resolvedProfileId,
         );
       }
       if (action === 'remove') {
         const targetProfileId = requireNonEmptyString(args.targetProfileId, 'targetProfileId');
-        return backend.removeBoardMember(board, targetProfileId, args.profileId);
+        return backend.removeBoardMember(board, targetProfileId, resolvedProfileId);
       }
       throw new Error(`Unsupported manage_board_members action '${action}'. Expected list | upsert | remove.`);
     }
@@ -105,7 +127,7 @@ export async function executeTimelinesMcpTool(
       const board = requireNonEmptyString(args.board, 'board');
       return backend.getNotes({
         boardId: board,
-        profileId: args.profileId,
+        profileId: resolvedProfileId,
         dateKey: assertOptionalDateKey(args.dateKey, 'dateKey'),
         fromDate: assertOptionalDateKey(args.fromDate, 'fromDate'),
         toDate: assertOptionalDateKey(args.toDate, 'toDate'),
@@ -123,7 +145,7 @@ export async function executeTimelinesMcpTool(
       const board = requireNonEmptyString(args.board, 'board');
       return backend.getNotes({
         boardId: board,
-        profileId: args.profileId,
+        profileId: resolvedProfileId,
         actorId: args.actorId,
         tag: args.tag,
         limit: args.limit ?? 10,
@@ -134,7 +156,7 @@ export async function executeTimelinesMcpTool(
     }
 
     case 'get_note':
-      return backend.getNoteById(requireNonEmptyString(args.noteId, 'noteId'), args.profileId);
+      return backend.getNoteById(requireNonEmptyString(args.noteId, 'noteId'), resolvedProfileId);
 
     case 'post_note': {
       const boardId = requireNonEmptyString(args.boardId, 'boardId');
@@ -156,11 +178,12 @@ export async function executeTimelinesMcpTool(
           time,
           moodEmoji: args.moodEmoji,
           tags: Array.isArray(args.tags) ? args.tags : undefined,
+          mediaAssetIds: Array.isArray(args.mediaAssetIds) ? args.mediaAssetIds : undefined,
           replyToNoteId: args.replyToNoteId,
           sharedWithGroup: Boolean(args.sharedWithGroup),
           crossRefs: Array.isArray(args.crossRefs) ? args.crossRefs : undefined,
         },
-        args.profileId,
+        resolvedProfileId,
       );
     }
 
@@ -175,7 +198,7 @@ export async function executeTimelinesMcpTool(
           ...(args.moodEmoji !== undefined ? { moodEmoji: args.moodEmoji } : {}),
           ...(args.tags !== undefined ? { tags: args.tags } : {}),
         },
-        args.profileId,
+        resolvedProfileId,
       );
     }
 
@@ -183,11 +206,11 @@ export async function executeTimelinesMcpTool(
       return backend.pinNote(
         requireNonEmptyString(args.noteId, 'noteId'),
         args.isPinned !== false,
-        args.profileId,
+        resolvedProfileId,
       );
 
     case 'delete_note':
-      return backend.deleteNote(requireNonEmptyString(args.noteId, 'noteId'), args.profileId);
+      return backend.deleteNote(requireNonEmptyString(args.noteId, 'noteId'), resolvedProfileId);
 
     case 'create_cross_link':
       return backend.createCrossLink(
@@ -199,14 +222,21 @@ export async function executeTimelinesMcpTool(
           relationType: args.relationType,
           relationLabel: args.relationLabel,
         },
-        args.profileId,
+        resolvedProfileId,
       );
 
     case 'post_agent_summary': {
       const text = requireNonEmptyString(args.text, 'text');
       const nowMsk = getMoscowNowFormatted();
+      const explicitAgentProfileId =
+        typeof args.agentProfileId === 'string' && args.agentProfileId.trim()
+          ? args.agentProfileId.trim()
+          : undefined;
+      if (options?.lockProfileId && explicitAgentProfileId && explicitAgentProfileId !== resolvedProfileId) {
+        throw new Error('MCP caller identity is locked; overriding agentProfileId is not allowed.');
+      }
       return backend.postAgentSummary({
-        agentProfileId: args.agentProfileId,
+        agentProfileId: options?.lockProfileId ? resolvedProfileId : explicitAgentProfileId || defaultProfileId,
         sourceBoardId: args.sourceBoardId || 'board-coding-sessions',
         targetBoardId: args.targetBoardId,
         targetNoteId: args.targetNoteId,
@@ -217,6 +247,7 @@ export async function executeTimelinesMcpTool(
         dateKey: assertOptionalDateKey(args.dateKey, 'dateKey') ?? nowMsk.dateKey,
         time: assertOptionalTimeHm(args.time, 'time') ?? nowMsk.time,
         tags: Array.isArray(args.tags) ? args.tags : undefined,
+        mediaAssetIds: Array.isArray(args.mediaAssetIds) ? args.mediaAssetIds : undefined,
         relationLabel: args.relationLabel,
         createAnchorOnTarget: args.createAnchorOnTarget !== false,
       });
@@ -230,10 +261,23 @@ export async function executeTimelinesMcpTool(
         isLead: args.isLead !== undefined ? String(args.isLead) : undefined,
       });
 
+    case 'get_character_showcase': {
+      if (!backend.getCharacterShowcase) {
+        throw new Error('get_character_showcase backend is not configured.');
+      }
+      return backend.getCharacterShowcase(requireNonEmptyString(args.actor, 'actor'), {
+        slot: args.slot,
+        intent: args.intent,
+        vectorTag: args.vectorTag,
+        includeSeasons: args.includeSeasons ? 'true' : undefined,
+        profileId: resolvedProfileId,
+      });
+    }
+
     case 'get_actor_stats':
       return backend.getActorStats({
         boardId: args.board,
-        profileId: args.profileId,
+        profileId: resolvedProfileId,
       });
 
     case 'list_profiles':

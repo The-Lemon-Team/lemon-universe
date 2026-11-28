@@ -89,3 +89,29 @@ test('cross-link is blocked if profile is not a member of target private board',
   assert.equal(res.allowed, false);
   assert.match(res.reason || '', /members/);
 });
+
+test('board with allowAgents=false blocks agents, MCP, admin, and token callers while allowing human owner', () => {
+  const strictDiary: BoardPrivacySubject = {
+    id: 'board-personal-diary',
+    privacy: 'PRIVATE',
+    allowAgents: false,
+    ownerProfileId: HUMAN_ID,
+  };
+  const agentMembers: BoardMemberPermission[] = [
+    { boardId: strictDiary.id, profileId: AGENT_ID, role: 'AGENT', canPost: true, canCrossLink: true },
+  ];
+
+  assert.equal(canViewBoard(strictDiary, HUMAN_ID, agentMembers, { isAgent: false }), true);
+  assert.equal(canPostToBoard(strictDiary, HUMAN_ID, agentMembers, { isAgent: false }), true);
+  assert.equal(canManageBoardMembers(strictDiary, HUMAN_ID, agentMembers, { isAgent: false }), true);
+
+  assert.equal(canViewBoard(strictDiary, AGENT_ID, agentMembers, { isAgent: true }), false);
+  assert.equal(canPostToBoard(strictDiary, AGENT_ID, agentMembers, { isAgent: true }), false);
+  assert.equal(canViewBoard(strictDiary, HUMAN_ID, agentMembers, { isMcp: true }), false);
+  assert.equal(canPostToBoard(strictDiary, HUMAN_ID, agentMembers, { isMcp: true }), false);
+  assert.equal(canViewBoard(strictDiary, HUMAN_ID, agentMembers, { isTokenAuth: true }), false);
+  assert.equal(canViewBoard(strictDiary, STRANGER_ID, agentMembers, { isAdmin: true }), false);
+
+  const linkRes = validateCrossLinkAccess(strictDiary, privateMain, HUMAN_ID, [], [], { isMcp: true });
+  assert.equal(linkRes.allowed, false);
+});

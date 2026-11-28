@@ -6,16 +6,19 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { ActorsShowcaseService } from '../actors/actors-showcase.service';
 import { ActorsService } from '../actors/actors.service';
 import { DatabaseService } from '../database/database.service';
 import { SeasonsBridgeService, TimelineBoardSyncTarget } from '../seasons/seasons-bridge.service';
 import {
+  BoardAccessContext,
   BoardMemberPermission,
   BoardMemberRole,
   BoardPrivacy,
   canManageBoardMembers,
   canPostToBoard,
   canViewBoard,
+  isAgentAccessBlocked,
   TimelineBoardMode,
   validateCrossLinkAccess,
 } from './timelines.privacy';
@@ -66,6 +69,12 @@ export function getMoscowDateAndTime(now: Date = new Date()): { dateKey: string;
   return { dateKey, time };
 }
 
+export interface TimelinesAccessOptions {
+  isMcp?: boolean;
+  isTokenAuth?: boolean;
+  isAgent?: boolean;
+}
+
 export interface GetNotesOptions {
   profileId?: string;
   boardId?: string;
@@ -79,6 +88,7 @@ export interface GetNotesOptions {
   offset?: number | string;
   order?: 'latest' | 'chronological';
   compact?: boolean | string;
+  accessOpts?: TimelinesAccessOptions;
 }
 
 const CYRILLIC_TO_LATIN: Record<string, string> = {
@@ -110,11 +120,45 @@ export class TimelinesService {
     private readonly db: DatabaseService,
     private readonly seasonsBridge: SeasonsBridgeService,
     @Optional() private readonly actorsService?: ActorsService,
+    @Optional() private readonly actorsShowcaseService?: ActorsShowcaseService,
   ) {}
 
   resolveProfileId(headerProfileId?: string, queryProfileId?: string): string {
-    const raw = (headerProfileId || queryProfileId || '').trim();
-    return raw || DEFAULT_HUMAN_PROFILE_ID;
+    return (headerProfileId || queryProfileId || '').trim();
+  }
+
+  async getProfileFlags(profileId?: string | null): Promise<{ isAdmin: boolean; isAgent: boolean }> {
+    const clean = (profileId || '').trim();
+    if (!clean) return { isAdmin: false, isAgent: false };
+    try {
+      const { rows } = await this.db.query<{ isAdmin: boolean; playerType: string | null }>(
+        `SELECT COALESCE(is_admin, FALSE) AS "isAdmin", player_type::text AS "playerType" FROM profiles WHERE id = $1::uuid LIMIT 1`,
+        [clean],
+      );
+      return {
+        isAdmin: Boolean(rows[0]?.isAdmin),
+        isAgent: rows[0]?.playerType === 'AGENT',
+      };
+    } catch {
+      return { isAdmin: false, isAgent: false };
+    }
+  }
+
+  async isAdminProfile(profileId?: string | null): Promise<boolean> {
+    return (await this.getProfileFlags(profileId)).isAdmin;
+  }
+
+  private async resolveAccessContext(
+    profileId?: string | null,
+    accessOpts?: TimelinesAccessOptions,
+  ): Promise<BoardAccessContext> {
+    const flags = await this.getProfileFlags(profileId);
+    return {
+      isAdmin: flags.isAdmin,
+      isAgent: Boolean(accessOpts?.isAgent || flags.isAgent),
+      isMcp: Boolean(accessOpts?.isMcp),
+      isTokenAuth: Boolean(accessOpts?.isTokenAuth),
+    };
   }
 
   private async resolveActorMetadata(
@@ -186,6 +230,7 @@ export class TimelinesService {
           b.board_kind AS "boardKind",
           b.board_mode::text AS "boardMode",
           b.privacy::text AS privacy,
+          COALESCE(b.allow_agents, TRUE) AS "allowAgents",
           b.owner_profile_id::text AS "ownerProfileId",
           b.default_actor_id AS "defaultActorId",
           b.is_archived AS "isArchived",
@@ -208,9 +253,13 @@ export class TimelinesService {
     return rows[0] ?? null;
   }
 
-  async getBoards(profileId?: string, includeArchived = false) {
+  async getBoards(
+    profileId?: string,
+    includeArchived = false,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
     const activeProfileId = this.resolveProfileId(profileId);
-    const [{ rows }, allMembers] = await Promise.all([
+    const [{ rows }, allMembers, accessCtx] = await Promise.all([
       this.db.query(`
         SELECT
           b.id,
@@ -224,6 +273,7 @@ export class TimelinesService {
           b.board_kind AS "boardKind",
           b.board_mode::text AS "boardMode",
           b.privacy::text AS privacy,
+          COALESCE(b.allow_agents, TRUE) AS "allowAgents",
           b.owner_profile_id::text AS "ownerProfileId",
           b.default_actor_id AS "defaultActorId",
           b.is_archived AS "isArchived",
@@ -242,18 +292,31 @@ export class TimelinesService {
         ORDER BY b.created_at ASC
       `),
       this.fetchAllMembers(),
+      this.resolveAccessContext(activeProfileId, accessOpts),
     ]);
 
     return rows
-      .filter((board) => canViewBoard(board, activeProfileId, allMembers))
+      .filter((board) => canViewBoard(board, activeProfileId, allMembers, accessCtx))
       .map((board) => ({
         ...board,
         members: allMembers.filter((m) => m.boardId === board.id),
       }));
   }
 
-  async createBoard(dto: CreateBoardDto, actorProfileId?: string) {
-    const ownerProfileId = dto.ownerProfileId || this.resolveProfileId(actorProfileId);
+  async createBoard(
+    dto: CreateBoardDto,
+    actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
+    const ownerProfileId = (dto.ownerProfileId || this.resolveProfileId(actorProfileId)).trim();
+    if (!ownerProfileId) {
+      throw new ForbiddenException('Не указан активный профиль владельца для создания доски.');
+    }
+    const accessCtx = await this.resolveAccessContext(ownerProfileId, accessOpts);
+    const allowAgents = dto.allowAgents !== false;
+    if (!allowAgents && (accessCtx.isMcp || accessCtx.isAgent || accessCtx.isAdmin || accessCtx.isTokenAuth)) {
+      throw new ForbiddenException('AI-агенты и MCP не могут создавать изолированные от агентов дневники.');
+    }
     const id = dto.id || `board-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const slugBase = toAsciiSlug(dto.slug || dto.title || id, id);
     const slug = dto.slug || `${slugBase}-${Math.random().toString(36).slice(2, 5)}`;
@@ -284,7 +347,7 @@ export class TimelinesService {
         flowType,
         flowType === 'MUTEX',
         ownerProfileId,
-        JSON.stringify({ boardId: id, privacy, boardMode, seasonsStream: seasonsStreamSlug, seasonsFeed: seasonsFeedSlug }),
+        JSON.stringify({ boardId: id, privacy, allowAgents, boardMode, seasonsStream: seasonsStreamSlug, seasonsFeed: seasonsFeedSlug }),
       ],
     );
 
@@ -298,10 +361,10 @@ export class TimelinesService {
       `
         INSERT INTO timeline_boards (
           id, slug, title, description, hashtags, icon, color_theme, vibe_id, board_kind, board_mode,
-          privacy, owner_profile_id, default_actor_id, flow_id, seasons_stream_slug, seasons_feed_slug, is_default
+          privacy, allow_agents, owner_profile_id, default_actor_id, flow_id, seasons_stream_slug, seasons_feed_slug, is_default
         ) VALUES (
           $1, $2, $3, $4, $5, $6, $7, $8, $9::"TimelineBoardKind", $10::"TimelineBoardMode",
-          $11::"BoardPrivacy", $12::uuid, $13, $14::uuid, $15, $16, FALSE
+          $11::"BoardPrivacy", $12, $13::uuid, $14, $15::uuid, $16, $17, FALSE
         )
       `,
       [
@@ -316,6 +379,7 @@ export class TimelinesService {
         boardKind,
         boardMode,
         privacy,
+        allowAgents,
         ownerProfileId,
         dto.defaultActorId || null,
         flowId,
@@ -337,6 +401,10 @@ export class TimelinesService {
     if (Array.isArray(dto.memberProfileIds)) {
       for (const memberId of dto.memberProfileIds) {
         if (!memberId || memberId === ownerProfileId) continue;
+        if (!allowAgents) {
+          const flags = await this.getProfileFlags(memberId);
+          if (flags.isAgent || flags.isAdmin) continue;
+        }
         await this.db.query(
           `
             INSERT INTO timeline_board_members (id, board_id, profile_id, role, can_post, can_cross_link, added_by_profile_id)
@@ -368,14 +436,28 @@ export class TimelinesService {
     return { ...created, activeSessionId: sessionId, members };
   }
 
-  async updateBoard(boardId: string, dto: UpdateBoardDto, actorProfileId?: string) {
+  async updateBoard(
+    boardId: string,
+    dto: UpdateBoardDto,
+    actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
     const profileId = this.resolveProfileId(actorProfileId);
     const board = await this.fetchBoardRow(boardId);
     if (!board) throw new NotFoundException(`TimeLine board '${boardId}' not found`);
 
-    const members = await this.fetchAllMembers();
-    if (!canManageBoardMembers(board, profileId, members)) {
+    const [members, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(profileId, accessOpts),
+    ]);
+    if (!canManageBoardMembers(board, profileId, members, accessCtx)) {
       throw new ForbiddenException('Только владелец или редактор борда может менять его настройки и приватность.');
+    }
+    if (
+      dto.allowAgents !== undefined &&
+      (accessCtx.isMcp || accessCtx.isAgent || accessCtx.isAdmin || accessCtx.isTokenAuth)
+    ) {
+      throw new ForbiddenException('AI-агенты, MCP и токены не могут изменять политику доступа агентов.');
     }
 
     const nextDescription = dto.description !== undefined ? dto.description : board.description;
@@ -401,6 +483,7 @@ export class TimelinesService {
           is_archived = COALESCE($11, is_archived),
           seasons_feed_slug = COALESCE($12, seasons_feed_slug),
           hashtags = COALESCE($13, hashtags),
+          allow_agents = COALESCE($14, allow_agents),
           updated_at = NOW()
         WHERE id = $1
       `,
@@ -418,40 +501,62 @@ export class TimelinesService {
         dto.isArchived !== undefined ? dto.isArchived : null,
         dto.seasonsFeedSlug?.trim() || null,
         nextHashtags,
+        dto.allowAgents !== undefined ? Boolean(dto.allowAgents) : null,
       ],
     );
+
+    if (dto.allowAgents === false) {
+      await this.db.query(
+        `
+          DELETE FROM timeline_board_members m
+          USING profiles p
+          WHERE m.board_id = $1
+            AND p.id = m.profile_id
+            AND (m.role = 'AGENT' OR p.player_type = 'AGENT' OR COALESCE(p.is_admin, FALSE) = TRUE)
+            AND m.profile_id IS DISTINCT FROM $2::uuid
+        `,
+        [board.id, board.ownerProfileId || null],
+      );
+    }
 
     const updated = await this.fetchBoardRow(board.id);
     if (updated) {
       void this.seasonsBridge.ensureBoardTopology(updated);
     }
+    const refreshedMembers = await this.fetchAllMembers();
     return {
       ...updated,
-      members: members.filter((m) => m.boardId === board.id),
+      members: refreshedMembers.filter((m) => m.boardId === board.id),
     };
   }
 
-  async deleteBoard(boardId: string, actorProfileId?: string) {
+  async deleteBoard(boardId: string, actorProfileId?: string, accessOpts?: TimelinesAccessOptions) {
     const profileId = this.resolveProfileId(actorProfileId);
     const board = await this.fetchBoardRow(boardId);
     if (!board) throw new NotFoundException(`TimeLine board '${boardId}' not found`);
     if (board.isDefault) {
       throw new BadRequestException('Основной борд по умолчанию нельзя удалить.');
     }
-    const members = await this.fetchAllMembers();
-    if (!canManageBoardMembers(board, profileId, members)) {
+    const [members, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(profileId, accessOpts),
+    ]);
+    if (!canManageBoardMembers(board, profileId, members, accessCtx)) {
       throw new ForbiddenException('Нет прав на удаление этого борда.');
     }
     await this.db.query(`DELETE FROM timeline_boards WHERE id = $1`, [board.id]);
     return { deleted: true, id: board.id };
   }
 
-  async getBoardMembers(boardId: string, actorProfileId?: string) {
+  async getBoardMembers(boardId: string, actorProfileId?: string, accessOpts?: TimelinesAccessOptions) {
     const profileId = this.resolveProfileId(actorProfileId);
     const board = await this.fetchBoardRow(boardId);
     if (!board) throw new NotFoundException(`TimeLine board '${boardId}' not found`);
-    const members = await this.fetchAllMembers();
-    if (!canViewBoard(board, profileId, members)) {
+    const [members, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(profileId, accessOpts),
+    ]);
+    if (!canViewBoard(board, profileId, members, accessCtx)) {
       throw new ForbiddenException('Нет доступа к приватному борду.');
     }
     return members.filter((m) => m.boardId === board.id);
@@ -461,12 +566,16 @@ export class TimelinesService {
     boardId: string,
     dto: UpsertBoardMemberDto,
     actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
   ) {
     const callerId = this.resolveProfileId(actorProfileId);
     const board = await this.fetchBoardRow(boardId);
     if (!board) throw new NotFoundException(`TimeLine board '${boardId}' not found`);
-    const members = await this.fetchAllMembers();
-    if (!canManageBoardMembers(board, callerId, members)) {
+    const [members, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(callerId, accessOpts),
+    ]);
+    if (!canManageBoardMembers(board, callerId, members, accessCtx)) {
       throw new ForbiddenException('Только владелец или редактор борда может добавлять участников (members).');
     }
     if (!dto.profileId) {
@@ -474,6 +583,14 @@ export class TimelinesService {
     }
 
     const role: BoardMemberRole = dto.role || 'MEMBER';
+    if (board.allowAgents === false) {
+      const targetFlags = await this.getProfileFlags(dto.profileId);
+      if (role === 'AGENT' || targetFlags.isAgent || targetFlags.isAdmin) {
+        throw new ForbiddenException(
+          'На этом приватном борде отключён доступ AI-агентов: нельзя добавить профиль агента или админа.',
+        );
+      }
+    }
     const canPost = role === 'VIEWER' ? false : dto.canPost ?? true;
     const canCrossLink = role === 'VIEWER' ? false : dto.canCrossLink ?? true;
 
@@ -503,12 +620,20 @@ export class TimelinesService {
     return (await this.fetchAllMembers()).filter((m) => m.boardId === board.id);
   }
 
-  async removeBoardMember(boardId: string, targetProfileId: string, actorProfileId?: string) {
+  async removeBoardMember(
+    boardId: string,
+    targetProfileId: string,
+    actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
     const callerId = this.resolveProfileId(actorProfileId);
     const board = await this.fetchBoardRow(boardId);
     if (!board) throw new NotFoundException(`TimeLine board '${boardId}' not found`);
-    const members = await this.fetchAllMembers();
-    if (!canManageBoardMembers(board, callerId, members)) {
+    const [members, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(callerId, accessOpts),
+    ]);
+    if (!canManageBoardMembers(board, callerId, members, accessCtx)) {
       throw new ForbiddenException('Нет прав на управление участниками борда.');
     }
     if (board.ownerProfileId === targetProfileId) {
@@ -575,12 +700,13 @@ export class TimelinesService {
     boardIdOrSlug: string,
     profileId: string,
     includeArchived = true,
+    accessOpts?: TimelinesAccessOptions,
   ) {
     const cleanRef = (boardIdOrSlug || '').trim();
     if (!cleanRef) {
       throw new BadRequestException('Идентификатор или slug доски обязателен.');
     }
-    const visibleBoards = await this.getBoards(profileId, includeArchived);
+    const visibleBoards = await this.getBoards(profileId, includeArchived, accessOpts);
     const visibleMatch = visibleBoards.find((b) => b.id === cleanRef || b.slug === cleanRef);
     if (visibleMatch) {
       return { board: visibleMatch, visibleBoards };
@@ -592,23 +718,27 @@ export class TimelinesService {
     throw new ForbiddenException('Нет доступа к заметкам этого приватного TimeLine.');
   }
 
-  async getBoard(boardIdOrSlug: string, profileId?: string) {
+  async getBoard(boardIdOrSlug: string, profileId?: string, accessOpts?: TimelinesAccessOptions) {
     const activeProfileId = this.resolveProfileId(profileId);
-    const { board } = await this.resolveBoardForRead(boardIdOrSlug, activeProfileId, true);
+    const { board } = await this.resolveBoardForRead(boardIdOrSlug, activeProfileId, true, accessOpts);
     return board;
   }
 
-  async getActorStats(opts: { profileId?: string; boardId?: string } = {}) {
+  async getActorStats(
+    opts: { profileId?: string; boardId?: string; accessOpts?: TimelinesAccessOptions } = {},
+    accessOptsArg?: TimelinesAccessOptions,
+  ) {
+    const accessOpts = accessOptsArg ?? opts.accessOpts;
     const profileId = this.resolveProfileId(opts.profileId);
     let scopedBoardIds: string[] = [];
     let resolvedBoardId: string | null = null;
 
     if (opts.boardId?.trim()) {
-      const { board } = await this.resolveBoardForRead(opts.boardId, profileId, true);
+      const { board } = await this.resolveBoardForRead(opts.boardId, profileId, true, accessOpts);
       resolvedBoardId = board.id;
       scopedBoardIds = [board.id];
     } else {
-      const visibleBoards = await this.getBoards(profileId, true);
+      const visibleBoards = await this.getBoards(profileId, true, accessOpts);
       scopedBoardIds = visibleBoards.map((b) => b.id);
     }
 
@@ -644,17 +774,18 @@ export class TimelinesService {
     };
   }
 
-  async getNotes(opts: GetNotesOptions) {
+  async getNotes(opts: GetNotesOptions, accessOptsArg?: TimelinesAccessOptions) {
+    const accessOpts = accessOptsArg ?? opts.accessOpts;
     const profileId = this.resolveProfileId(opts.profileId);
     const params: unknown[] = [];
     const conditions: string[] = [];
 
     if (opts.boardId?.trim()) {
-      const { board } = await this.resolveBoardForRead(opts.boardId, profileId, true);
+      const { board } = await this.resolveBoardForRead(opts.boardId, profileId, true, accessOpts);
       params.push(board.id);
       conditions.push(`n.board_id = $${params.length}`);
     } else {
-      const visibleBoards = await this.getBoards(profileId, true);
+      const visibleBoards = await this.getBoards(profileId, true, accessOpts);
       if (visibleBoards.length === 0) return [];
       params.push(visibleBoards.map((b) => b.id));
       conditions.push(`n.board_id = ANY($${params.length}::text[])`);
@@ -807,7 +938,7 @@ export class TimelinesService {
     `;
   }
 
-  async getNoteById(noteId: string, actorProfileId?: string) {
+  async getNoteById(noteId: string, actorProfileId?: string, accessOpts?: TimelinesAccessOptions) {
     const cleanId = (noteId || '').trim();
     if (!cleanId) {
       throw new BadRequestException('Идентификатор сообщения (noteId) обязателен.');
@@ -825,8 +956,11 @@ export class TimelinesService {
     if (!board) {
       throw new NotFoundException(`TimeLine board '${note.boardId}' not found`);
     }
-    const members = await this.fetchAllMembers();
-    if (!canViewBoard(board, profileId, members)) {
+    const [members, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(profileId, accessOpts),
+    ]);
+    if (!canViewBoard(board, profileId, members, accessCtx)) {
       throw new ForbiddenException('Нет доступа к сообщению приватного TimeLine.');
     }
 
@@ -892,14 +1026,17 @@ export class TimelinesService {
     `;
   }
 
-  async createNote(note: any, actorProfileId?: string) {
+  async createNote(note: any, actorProfileId?: string, accessOpts?: TimelinesAccessOptions) {
     const profileId = this.resolveProfileId(actorProfileId, note.authorProfileId);
     const boardId = note.boardId || 'board-global-day';
     const board = await this.fetchBoardRow(boardId);
     if (!board) throw new NotFoundException(`TimeLine board '${boardId}' not found`);
 
-    const allMembers = await this.fetchAllMembers();
-    if (!canPostToBoard(board, profileId, allMembers)) {
+    const [allMembers, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(profileId, accessOpts),
+    ]);
+    if (!canPostToBoard(board, profileId, allMembers, accessCtx)) {
       throw new ForbiddenException('У текущего пользователя или агента нет прав на запись в этот приватный TimeLine.');
     }
 
@@ -943,7 +1080,17 @@ export class TimelinesService {
       resolvedProfileName = prof.rows[0]?.displayName || 'Пользователь';
     }
 
-    const mediaAttachments = Array.isArray(note.mediaAttachments) ? note.mediaAttachments : [];
+    const explicitAttachments = Array.isArray(note.mediaAttachments) ? note.mediaAttachments : [];
+    const requestedAssetIds = Array.isArray(note.mediaAssetIds)
+      ? note.mediaAssetIds.map((id: any) => String(id).trim()).filter(Boolean)
+      : [];
+    const resolvedByIds =
+      requestedAssetIds.length > 0
+        ? await (this.actorsShowcaseService
+            ? this.actorsShowcaseService.resolveAttachmentsByAssetIds(requestedAssetIds, { trackUsage: true })
+            : this.seasonsBridge.resolveMediaHubAttachments(requestedAssetIds, { trackUsage: true }))
+        : [];
+    const mediaAttachments = [...explicitAttachments, ...resolvedByIds];
     const noteVisibility = board.privacy === 'PUBLIC' ? note.visibility || 'PUBLIC' : 'PRIVATE';
     const sharedWithGroup = Boolean(note.sharedWithGroup);
     const mergedTags = mergeNoteTags(note.text || '', note.tags);
@@ -1029,6 +1176,7 @@ export class TimelinesService {
             previewCache: ref,
           },
           profileId,
+          accessOpts,
         );
       }
     }
@@ -1108,6 +1256,7 @@ export class TimelinesService {
     noteId: string,
     actorProfileId?: string,
     forbiddenMessage = 'Нет прав на изменение чужой записи.',
+    accessOpts?: TimelinesAccessOptions,
   ) {
     const profileId = this.resolveProfileId(actorProfileId);
     const noteRes = await this.db.query<any>(
@@ -1145,18 +1294,21 @@ export class TimelinesService {
 
     const board = await this.fetchBoardRow(note.boardId);
     if (!board) throw new NotFoundException(`Board '${note.boardId}' not found`);
-    const members = await this.fetchAllMembers();
+    const [members, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(profileId, accessOpts),
+    ]);
 
-    if (!canViewBoard(board, profileId, members)) {
+    if (!canViewBoard(board, profileId, members, accessCtx)) {
       throw new ForbiddenException('Нет доступа к этому борду.');
     }
     if (
       note.authorProfileId !== profileId &&
-      !canManageBoardMembers(board, profileId, members)
+      !canManageBoardMembers(board, profileId, members, accessCtx)
     ) {
       throw new ForbiddenException(forbiddenMessage);
     }
-    return { profileId, note, board, members };
+    return { profileId, note, board, members, accessCtx };
   }
 
   private async shareNoteWithMembersIfNeeded(
@@ -1187,11 +1339,17 @@ export class TimelinesService {
     return res.sharedCount;
   }
 
-  async updateNote(noteId: string, dto: UpdateNoteDto, actorProfileId?: string) {
+  async updateNote(
+    noteId: string,
+    dto: UpdateNoteDto,
+    actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
     const { profileId, note: existing, board } = await this.fetchMutableNoteContext(
       noteId,
       actorProfileId,
       'Нет прав на редактирование чужой записи.',
+      accessOpts,
     );
 
     const nextTitle = dto.title !== undefined ? dto.title : existing.title;
@@ -1248,7 +1406,7 @@ export class TimelinesService {
       board,
     );
 
-    const updatedNotes = await this.getNotes({ profileId, boardId: board.id });
+    const updatedNotes = await this.getNotes({ profileId, boardId: board.id }, accessOpts);
     const updated = updatedNotes.find((n: any) => n.id === noteId);
     return updated
       ? { ...updated, seasonsSynced: syncRes.synced, seasonsSyncError: syncRes.error }
@@ -1269,7 +1427,12 @@ export class TimelinesService {
         };
   }
 
-  async pinNote(noteId: string, isPinned: boolean, actorProfileId?: string) {
+  async pinNote(
+    noteId: string,
+    isPinned: boolean,
+    actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
     const profileId = this.resolveProfileId(actorProfileId);
     const { rows } = await this.db.query(
       `SELECT id, board_id AS "boardId" FROM timeline_notes WHERE id = $1 LIMIT 1`,
@@ -1281,7 +1444,13 @@ export class TimelinesService {
     const board = await this.fetchBoardRow(note.boardId);
     if (!board) throw new NotFoundException(`TimeLine board '${note.boardId}' not found`);
 
-    if (!board.ownerProfileId || board.ownerProfileId !== profileId) {
+    const accessCtx = await this.resolveAccessContext(profileId, accessOpts);
+    if (isAgentAccessBlocked(board, accessCtx)) {
+      throw new ForbiddenException('Доступ AI-агентов и MCP к этому приватному дневнику отключён.');
+    }
+    const canPinPublicAsAdmin = Boolean(accessCtx.isAdmin && board.privacy === 'PUBLIC');
+    const isOwner = Boolean(board.ownerProfileId && board.ownerProfileId === profileId);
+    if (!isOwner && !canPinPublicAsAdmin) {
       throw new ForbiddenException('Только создатель доски может прикреплять и откреплять сообщения.');
     }
 
@@ -1291,16 +1460,21 @@ export class TimelinesService {
       [isPinned, pinnedAt, noteId],
     );
 
-    const updatedNotes = await this.getNotes({ profileId, boardId: board.id });
+    const updatedNotes = await this.getNotes({ profileId, boardId: board.id }, accessOpts);
     const updated = updatedNotes.find((n: any) => n.id === noteId);
     return updated ?? { id: noteId, boardId: board.id, isPinned, pinnedAt };
   }
 
-  async syncNoteToSeasons(noteId: string, actorProfileId?: string) {
+  async syncNoteToSeasons(
+    noteId: string,
+    actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
     const { profileId, note, board, members } = await this.fetchMutableNoteContext(
       noteId,
       actorProfileId,
       'Только автор или владелец борда может синхронизировать запись.',
+      accessOpts,
     );
 
     const ownerProfileId = note.authorProfileId || profileId;
@@ -1337,11 +1511,17 @@ export class TimelinesService {
     };
   }
 
-  async shareNoteWithBoardGroup(noteId: string, dto: ShareNoteGroupDto, actorProfileId?: string) {
+  async shareNoteWithBoardGroup(
+    noteId: string,
+    dto: ShareNoteGroupDto,
+    actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
     const { profileId, note, board, members } = await this.fetchMutableNoteContext(
       noteId,
       actorProfileId,
       'Только автор записи или владелец борда может управлять NoteShare.',
+      accessOpts,
     );
 
     const shared = dto.shared ?? true;
@@ -1397,11 +1577,12 @@ export class TimelinesService {
     };
   }
 
-  async deleteNote(noteId: string, actorProfileId?: string) {
+  async deleteNote(noteId: string, actorProfileId?: string, accessOpts?: TimelinesAccessOptions) {
     const { profileId, note } = await this.fetchMutableNoteContext(
       noteId,
       actorProfileId,
       'Нет прав на удаление чужой записи.',
+      accessOpts,
     );
 
     await this.db.query(`DELETE FROM timeline_notes WHERE id = $1`, [noteId]);
@@ -1409,17 +1590,24 @@ export class TimelinesService {
     return { deleted: true, id: noteId };
   }
 
-  async getCrossLinkCandidates(sourceBoardId: string, actorProfileId?: string) {
+  async getCrossLinkCandidates(
+    sourceBoardId: string,
+    actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
     const profileId = this.resolveProfileId(actorProfileId);
     const sourceBoard = await this.fetchBoardRow(sourceBoardId);
     if (!sourceBoard) throw new NotFoundException(`Board '${sourceBoardId}' not found`);
 
-    const allMembers = await this.fetchAllMembers();
-    if (!canViewBoard(sourceBoard, profileId, allMembers)) {
+    const [allMembers, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(profileId, accessOpts),
+    ]);
+    if (!canViewBoard(sourceBoard, profileId, allMembers, accessCtx)) {
       throw new ForbiddenException('Нет доступа к исходному борду.');
     }
 
-    const visibleBoards = await this.getBoards(profileId, false);
+    const visibleBoards = await this.getBoards(profileId, false, accessOpts);
     const compatibleBoardIds = visibleBoards
       .filter((b) => b.id !== sourceBoard.id && b.privacy === sourceBoard.privacy)
       .map((b) => b.id);
@@ -1454,7 +1642,11 @@ export class TimelinesService {
     return rows;
   }
 
-  async createCrossLink(dto: CreateCrossLinkDto, actorProfileId?: string) {
+  async createCrossLink(
+    dto: CreateCrossLinkDto,
+    actorProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
     const profileId = this.resolveProfileId(actorProfileId);
 
     const srcNoteRes = await this.db.query<any>(
@@ -1477,13 +1669,17 @@ export class TimelinesService {
       throw new NotFoundException('Source or target TimeLine board not found');
     }
 
-    const allMembers = await this.fetchAllMembers();
+    const [allMembers, accessCtx] = await Promise.all([
+      this.fetchAllMembers(),
+      this.resolveAccessContext(profileId, accessOpts),
+    ]);
     const check = validateCrossLinkAccess(
       sourceBoard,
       targetBoard,
       profileId,
       allMembers.filter((m) => m.boardId === sourceBoard.id),
       allMembers.filter((m) => m.boardId === targetBoard.id),
+      accessCtx,
     );
     if (!check.allowed) {
       throw new ForbiddenException(check.reason);
@@ -1538,8 +1734,13 @@ export class TimelinesService {
    * 2. If `targetBoardId` is specified, validates same-privacy field + agent membership on `targetBoardId`,
    *    optionally creates an anchor/link note on `targetBoardId` (or attaches to `targetNoteId`), and creates the cross-link.
    */
-  async postAgentSummary(dto: AgentSummaryDto) {
-    const agentProfileId = dto.agentProfileId || DEFAULT_AGENT_PROFILE_ID;
+  async postAgentSummary(
+    dto: AgentSummaryDto,
+    callerProfileId?: string,
+    accessOpts?: TimelinesAccessOptions,
+  ) {
+    const agentProfileId = dto.agentProfileId || callerProfileId?.trim() || DEFAULT_AGENT_PROFILE_ID;
+    const agentAccessOpts: TimelinesAccessOptions = { ...accessOpts, isAgent: true };
     const sourceBoardId = dto.sourceBoardId || 'board-coding-sessions';
     const sourceBoard = await this.fetchBoardRow(sourceBoardId);
     if (!sourceBoard) {
@@ -1562,8 +1763,10 @@ export class TimelinesService {
         moodEmoji: '🤖',
         tags: mergeNoteTags(dto.text, ['agent-summary', ...(dto.tags || [])]),
         mediaAttachments: dto.mediaAttachments || [],
+        mediaAssetIds: dto.mediaAssetIds || [],
       },
       agentProfileId,
+      agentAccessOpts,
     );
 
     let crossLink: any = null;
@@ -1573,7 +1776,10 @@ export class TimelinesService {
         throw new NotFoundException(`Target board '${dto.targetBoardId}' not found`);
       }
 
-      const allMembers = await this.fetchAllMembers();
+      const [allMembers, accessCtx] = await Promise.all([
+        this.fetchAllMembers(),
+        this.resolveAccessContext(agentProfileId, agentAccessOpts),
+      ]);
       const targetMembers = allMembers.filter((m) => m.boardId === targetBoard.id);
       const sourceMembers = allMembers.filter((m) => m.boardId === sourceBoard.id);
       const check = validateCrossLinkAccess(
@@ -1582,6 +1788,7 @@ export class TimelinesService {
         agentProfileId,
         targetMembers,
         sourceMembers,
+        accessCtx,
       );
       if (!check.allowed) {
         throw new ForbiddenException(check.reason);
@@ -1605,6 +1812,7 @@ export class TimelinesService {
             tags: mergeNoteTags(dto.text.slice(0, 220), ['agent-cross-ref', ...(dto.tags || [])]),
           },
           agentProfileId,
+          agentAccessOpts,
         );
         anchorNoteId = anchorNote.id;
       }
@@ -1619,6 +1827,7 @@ export class TimelinesService {
             relationLabel: dto.relationLabel || `Сводка агента · ${sourceBoard.title}`,
           },
           agentProfileId,
+          agentAccessOpts,
         );
       }
     }

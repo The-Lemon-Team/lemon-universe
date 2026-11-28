@@ -40,6 +40,14 @@ export const partyGameRoutes: Routes = [
     title: 'Персонажи | Lemon Universe',
   },
   {
+    path: 'heroes/:actorId',
+    loadComponent: () =>
+      import('../components/neuron-arena/character-showcase-page.component').then(
+        (m) => m.CharacterShowcasePageComponent,
+      ),
+    title: 'Витрина Персонажа · Character Showcase | Lemon Universe',
+  },
+  {
     path: 'chronicle',
     loadComponent: () =>
       import('../components/neuron-arena/party-chronicle.component').then(

@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, Headers, Post, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Post, Req, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { Response } from 'express';
+import type { AuthenticatedRequest } from '../auth/auth-context.middleware';
+import { DEFAULT_AGENT_PROFILE_ID } from '../timelines/timelines.service';
 import { JsonRpcRequest, JsonRpcResponse, McpService } from './mcp.service';
 
 /**
@@ -15,20 +17,30 @@ export class McpController {
   async handlePost(
     @Body() payload: JsonRpcRequest | JsonRpcRequest[],
     @Headers('mcp-session-id') sessionIdHeader: string | undefined,
+    @Headers('x-profile-id') profileIdHeader: string | undefined,
+    @Req() req: AuthenticatedRequest,
     @Res() res: Response,
   ) {
     const isBatch = Array.isArray(payload);
     const requests = isBatch ? payload : [payload];
-    const hasInitialize = requests.some((req) => req?.method === 'initialize');
+    const hasInitialize = requests.some((item) => item?.method === 'initialize');
     const sessionId = sessionIdHeader?.trim() || (hasInitialize ? this.mcpService.createSessionId() : undefined);
+    const isTokenAuth = Boolean(req.authProfile);
+    // Lock MCP caller identity: authenticated tokens resolve to their own profile;
+    // unauthenticated MCP callers default to the AI agent profile (never human owner).
+    const defaultProfileId = req.authProfile?.id || DEFAULT_AGENT_PROFILE_ID;
 
     if (sessionId) {
       res.setHeader('Mcp-Session-Id', sessionId);
     }
 
     const responses: JsonRpcResponse[] = [];
-    for (const req of requests) {
-      const response = await this.mcpService.handleJsonRpc(req);
+    for (const item of requests) {
+      const response = await this.mcpService.handleJsonRpc(item, defaultProfileId, {
+        lockProfileId: true,
+        isMcp: true,
+        isTokenAuth,
+      });
       if (response !== null) {
         responses.push(response);
       }

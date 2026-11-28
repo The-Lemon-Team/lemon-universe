@@ -171,6 +171,14 @@
             <div class="flex flex-col gap-2 flex-shrink-0">
               <div class="flex items-center gap-2">
                 <a
+                  [routerLink]="['/party/heroes', lead.id]"
+                  class="px-3.5 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-ui text-xs font-bold transition-all inline-flex items-center gap-1.5 shadow-xs"
+                  title="Открыть Character Showcase и Взгляды героя"
+                >
+                  <span class="material-symbols-rounded text-base text-primary">auto_awesome_mosaic</span>
+                  <span>Витрина</span>
+                </a>
+                <a
                   [routerLink]="['/party/cloud']"
                   [queryParams]="{ workspace: lead.id }"
                   class="px-3.5 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-ui text-xs font-bold transition-all inline-flex items-center gap-1.5 shadow-xs"
@@ -429,6 +437,15 @@
 
               <!-- CARD ACTIONS -->
               <div class="flex items-center justify-between gap-1.5 pt-1 flex-wrap">
+                <a
+                  [routerLink]="['/party/heroes', actor.id]"
+                  class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-label-ui text-xs font-bold transition-all"
+                  title="Открыть витрину ассетов и взгляды персонажа"
+                >
+                  <span class="material-symbols-rounded text-sm">auto_awesome_mosaic</span>
+                  <span>Витрина</span>
+                </a>
+
                 <a
                   [routerLink]="['/party/cloud']"
                   [queryParams]="{ workspace: actor.id }"

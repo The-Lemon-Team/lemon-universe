@@ -14,7 +14,8 @@ async function bootstrap() {
   app.enableCors({
     origin: '*',
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-    allowedHeaders: 'Content-Type, Authorization, x-api-key, x-profile-id, Mcp-Session-Id, Accept',
+    allowedHeaders:
+      'Content-Type, Authorization, x-api-key, x-admin-token, x-profile-id, Mcp-Session-Id, Accept',
     exposedHeaders: 'Mcp-Session-Id',
   });
   app.use(json({ limit: '25mb' }));

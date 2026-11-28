@@ -14,9 +14,10 @@ import {
   TIMELINES_MCP_INSTRUCTIONS,
   TIMELINES_MCP_TOOLS,
 } from './timelines-mcp.contract';
-import { executeTimelinesMcpTool, TimelinesMcpBackend } from './timelines-mcp.executor';
+import { executeTimelinesMcpTool, McpExecutionOptions, TimelinesMcpBackend } from './timelines-mcp.executor';
 
 const DEFAULT_API_URL = 'http://192.168.1.100:3010/api';
+export const DEFAULT_MCP_AGENT_PROFILE_ID = 'a7e49c10-9100-4b22-a811-9000a6e17001';
 
 function getApiBaseUrl(): string {
   const raw =
@@ -26,21 +27,106 @@ function getApiBaseUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
+export interface McpHttpRequestAuth {
+  authorization?: string;
+  apiKey?: string;
+  adminToken?: string;
+  profileId?: string;
+}
+
+function getEnvApiToken(): string | undefined {
+  const token =
+    process.env.TIMELINES_API_TOKEN ||
+    process.env.LEMON_UNIVERSE_API_TOKEN ||
+    process.env.TIMELINES_API_KEY ||
+    '';
+  return token.trim() || undefined;
+}
+
+function buildAuthHeaders(
+  requestAuth?: McpHttpRequestAuth,
+  explicitProfileId?: string,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'x-mcp-client': 'true',
+  };
+
+  let hasToken = false;
+  if (requestAuth?.authorization?.trim()) {
+    headers['Authorization'] = requestAuth.authorization.trim();
+    hasToken = true;
+  } else if (requestAuth?.apiKey?.trim()) {
+    headers['x-api-key'] = requestAuth.apiKey.trim();
+    hasToken = true;
+  } else if (requestAuth?.adminToken?.trim()) {
+    headers['x-admin-token'] = requestAuth.adminToken.trim();
+    hasToken = true;
+  } else {
+    const envToken = getEnvApiToken();
+    if (envToken) {
+      headers['Authorization'] = /^Bearer\s+/i.test(envToken) ? envToken : `Bearer ${envToken}`;
+      hasToken = true;
+    }
+  }
+
+  if (hasToken) {
+    const verifiedId = explicitProfileId?.trim();
+    if (verifiedId) {
+      headers['x-profile-id'] = verifiedId;
+    }
+  } else {
+    // Unauthenticated MCP callers are always pinned to the AI agent profile (never human owner).
+    headers['x-profile-id'] = DEFAULT_MCP_AGENT_PROFILE_ID;
+  }
+
+  return headers;
+}
+
+export async function verifyUpstreamMcpAuth(
+  requestAuth: McpHttpRequestAuth,
+): Promise<{ ok: boolean; status: number; profileId?: string; message?: string }> {
+  const url = `${getApiBaseUrl()}/auth/me`;
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: buildAuthHeaders(requestAuth),
+    });
+    const text = await res.text();
+    let parsed: any = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        message: parsed?.message || text || `HTTP ${res.status}`,
+      };
+    }
+    return {
+      ok: true,
+      status: res.status,
+      profileId: parsed?.profile?.id,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 async function callApi(
   path: string,
   method: string,
-  opts: { body?: unknown; profileId?: string } = {},
+  opts: { body?: unknown; profileId?: string; requestAuth?: McpHttpRequestAuth } = {},
 ): Promise<any> {
   const url = `${getApiBaseUrl()}/${path.replace(/^\//, '')}`;
-  const effectiveProfileId =
-    opts.profileId?.trim() || process.env.TIMELINES_DEFAULT_PROFILE_ID?.trim();
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (effectiveProfileId) {
-    headers['x-profile-id'] = effectiveProfileId;
-  }
+  const headers = buildAuthHeaders(opts.requestAuth, opts.profileId);
 
   const res = await fetch(url, {
     method,
@@ -79,32 +165,42 @@ function buildQuery(params: Record<string, unknown>): string {
   return q ? `?${q}` : '';
 }
 
-export function createHttpTimelinesMcpBackend(): TimelinesMcpBackend {
+export function createHttpTimelinesMcpBackend(
+  requestAuth?: McpHttpRequestAuth,
+): TimelinesMcpBackend {
   return {
     listBoards: ({ profileId, includeArchived }) =>
       callApi(
         `timelines/boards${buildQuery({ includeArchived: includeArchived ? 'true' : undefined })}`,
         'GET',
-        { profileId },
+        { profileId, requestAuth },
       ),
     getBoard: (board, profileId) =>
-      callApi(`timelines/boards/${encodeURIComponent(board)}`, 'GET', { profileId }),
+      callApi(`timelines/boards/${encodeURIComponent(board)}`, 'GET', { profileId, requestAuth }),
     createBoard: (dto, profileId) =>
-      callApi('timelines/boards', 'POST', { body: dto, profileId }),
+      callApi('timelines/boards', 'POST', { body: dto, profileId, requestAuth }),
     updateBoard: (board, dto, profileId) =>
-      callApi(`timelines/boards/${encodeURIComponent(board)}`, 'PATCH', { body: dto, profileId }),
+      callApi(`timelines/boards/${encodeURIComponent(board)}`, 'PATCH', {
+        body: dto,
+        profileId,
+        requestAuth,
+      }),
     getBoardMembers: (board, profileId) =>
-      callApi(`timelines/boards/${encodeURIComponent(board)}/members`, 'GET', { profileId }),
+      callApi(`timelines/boards/${encodeURIComponent(board)}/members`, 'GET', {
+        profileId,
+        requestAuth,
+      }),
     upsertBoardMember: (board, dto, profileId) =>
       callApi(`timelines/boards/${encodeURIComponent(board)}/members`, 'POST', {
         body: dto,
         profileId,
+        requestAuth,
       }),
     removeBoardMember: (board, targetProfileId, profileId) =>
       callApi(
         `timelines/boards/${encodeURIComponent(board)}/members/${encodeURIComponent(targetProfileId)}`,
         'DELETE',
-        { profileId },
+        { profileId, requestAuth },
       ),
     getNotes: (opts) => {
       const { boardId, profileId, ...rest } = opts;
@@ -113,45 +209,64 @@ export function createHttpTimelinesMcpBackend(): TimelinesMcpBackend {
         return callApi(
           `timelines/boards/${encodeURIComponent(String(boardId))}/notes${query}`,
           'GET',
-          { profileId },
+          { profileId, requestAuth },
         );
       }
-      return callApi(`timelines/notes${query}`, 'GET', { profileId });
+      return callApi(`timelines/notes${query}`, 'GET', { profileId, requestAuth });
     },
     getNoteById: (noteId, profileId) =>
-      callApi(`timelines/notes/${encodeURIComponent(noteId)}`, 'GET', { profileId }),
+      callApi(`timelines/notes/${encodeURIComponent(noteId)}`, 'GET', { profileId, requestAuth }),
     createNote: (dto, profileId) =>
-      callApi('timelines/notes', 'POST', { body: dto, profileId }),
+      callApi('timelines/notes', 'POST', { body: dto, profileId, requestAuth }),
     updateNote: (noteId, dto, profileId) =>
       callApi(`timelines/notes/${encodeURIComponent(noteId)}`, 'PATCH', {
         body: dto,
         profileId,
+        requestAuth,
       }),
     pinNote: (noteId, isPinned, profileId) =>
       callApi(`timelines/notes/${encodeURIComponent(noteId)}/pin`, 'PATCH', {
         body: { isPinned },
         profileId,
+        requestAuth,
       }),
     deleteNote: (noteId, profileId) =>
-      callApi(`timelines/notes/${encodeURIComponent(noteId)}`, 'DELETE', { profileId }),
+      callApi(`timelines/notes/${encodeURIComponent(noteId)}`, 'DELETE', {
+        profileId,
+        requestAuth,
+      }),
     createCrossLink: (dto, profileId) =>
-      callApi('timelines/cross-links', 'POST', { body: dto, profileId }),
+      callApi('timelines/cross-links', 'POST', { body: dto, profileId, requestAuth }),
     postAgentSummary: (dto) =>
       callApi('timelines/agent/summary', 'POST', {
         body: dto,
         profileId: dto.agentProfileId,
+        requestAuth,
       }),
-    listActors: (query) => callApi(`actors${buildQuery(query)}`, 'GET'),
+    listActors: (query) => callApi(`actors${buildQuery(query)}`, 'GET', { requestAuth }),
+    getCharacterShowcase: (actor, query = {}) => {
+      const { profileId, ...rest } = query;
+      return callApi(
+        `actors/${encodeURIComponent(actor)}/showcase${buildQuery(rest)}`,
+        'GET',
+        { profileId, requestAuth },
+      );
+    },
     getActorStats: ({ boardId, profileId }) =>
-      callApi(`timelines/actors/stats${buildQuery({ boardId })}`, 'GET', { profileId }),
-    listProfiles: () => callApi('profiles', 'GET'),
-    upsertProfile: (dto) => callApi('profiles', 'POST', { body: dto }),
+      callApi(`timelines/actors/stats${buildQuery({ boardId })}`, 'GET', {
+        profileId,
+        requestAuth,
+      }),
+    listProfiles: () => callApi('profiles', 'GET', { requestAuth }),
+    upsertProfile: (dto) => callApi('profiles', 'POST', { body: dto, requestAuth }),
   };
 }
 
 export async function handleStdioRequest(
   backend: TimelinesMcpBackend,
   request: any,
+  defaultProfileId?: string,
+  options?: McpExecutionOptions,
 ): Promise<Record<string, unknown> | null> {
   if (!request || typeof request !== 'object' || typeof request.method !== 'string') {
     return {
@@ -219,7 +334,13 @@ export async function handleStdioRequest(
     }
 
     try {
-      const result = await executeTimelinesMcpTool(backend, toolName, toolArgs);
+      const result = await executeTimelinesMcpTool(
+        backend,
+        toolName,
+        toolArgs,
+        defaultProfileId,
+        options,
+      );
       if (isNotification) return null;
       return {
         jsonrpc: '2.0',
@@ -253,6 +374,14 @@ export async function handleStdioRequest(
 
 export function startTimelinesStdioServer(): void {
   const backend = createHttpTimelinesMcpBackend();
+  const hasEnvToken = Boolean(getEnvApiToken());
+  let lockedProfileIdPromise: Promise<string> | null = hasEnvToken
+    ? verifyUpstreamMcpAuth({}).then((res) =>
+        res.ok && res.profileId ? res.profileId : DEFAULT_MCP_AGENT_PROFILE_ID,
+      )
+    : null;
+  const fallbackProfileId =
+    process.env.TIMELINES_DEFAULT_PROFILE_ID?.trim() || DEFAULT_MCP_AGENT_PROFILE_ID;
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -273,7 +402,12 @@ export function startTimelinesStdioServer(): void {
     pending = pending.then(async () => {
       try {
         const request = JSON.parse(line);
-        const response = await handleStdioRequest(backend, request);
+        const lockedProfileId = lockedProfileIdPromise
+          ? await lockedProfileIdPromise
+          : fallbackProfileId;
+        const response = await handleStdioRequest(backend, request, lockedProfileId, {
+          lockProfileId: true,
+        });
         if (response !== null) {
           process.stdout.write(JSON.stringify(response) + '\n');
         }

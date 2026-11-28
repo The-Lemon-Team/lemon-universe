@@ -24,7 +24,11 @@ export class TimelineMembersModalComponent {
   readonly canManage = input<boolean>(false);
 
   readonly close = output<void>();
-  readonly saveBoardSettings = output<{ privacy: BoardPrivacy; boardMode: TimelineBoardMode }>();
+  readonly saveBoardSettings = output<{
+    privacy: BoardPrivacy;
+    boardMode: TimelineBoardMode;
+    allowAgents: boolean;
+  }>();
   readonly addOrUpdateMember = output<{
     profileId: string;
     role: BoardMemberRole;
@@ -35,6 +39,7 @@ export class TimelineMembersModalComponent {
 
   privacyDraft: BoardPrivacy = 'PRIVATE';
   modeDraft: TimelineBoardMode = 'TIMELINE';
+  allowAgentsDraft = true;
   newMemberProfileId = '';
   newMemberRole: BoardMemberRole = 'AGENT';
   newMemberCanPost = true;
@@ -46,8 +51,18 @@ export class TimelineMembersModalComponent {
       if (this.isOpen() && b) {
         this.privacyDraft = b.privacy === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
         this.modeDraft = b.boardMode || 'TIMELINE';
+        this.allowAgentsDraft = b.allowAgents !== false;
+        if (!this.allowAgentsDraft && this.newMemberRole === 'AGENT') {
+          this.newMemberRole = 'MEMBER';
+        }
       }
     });
+  }
+
+  selectableProfiles(): Profile[] {
+    const list = this.profiles();
+    if (this.allowAgentsDraft) return list;
+    return list.filter((p) => p.playerType !== 'AGENT' && !p.isAdmin);
   }
 
   getRoleLabel(role: BoardMemberRole): string {
@@ -74,11 +89,13 @@ export class TimelineMembersModalComponent {
     this.saveBoardSettings.emit({
       privacy: this.privacyDraft,
       boardMode: this.modeDraft,
+      allowAgents: this.allowAgentsDraft,
     });
     this.onClose();
   }
 
   onClose(): void {
+    this.allowAgentsDraft = true;
     this.newMemberProfileId = '';
     this.newMemberRole = 'AGENT';
     this.newMemberCanPost = true;

@@ -58,6 +58,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       ALTER TABLE timeline_boards
         ADD COLUMN IF NOT EXISTS board_mode "TimelineBoardMode" NOT NULL DEFAULT 'TIMELINE',
         ADD COLUMN IF NOT EXISTS privacy "BoardPrivacy" NOT NULL DEFAULT 'PRIVATE',
+        ADD COLUMN IF NOT EXISTS allow_agents BOOLEAN NOT NULL DEFAULT TRUE,
         ADD COLUMN IF NOT EXISTS owner_profile_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
         ADD COLUMN IF NOT EXISTS default_actor_id TEXT,
         ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE,
@@ -114,7 +115,24 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     await this.pool.query(`
       ALTER TABLE profiles
         ADD COLUMN IF NOT EXISTS seasons_user_id TEXT,
-        ADD COLUMN IF NOT EXISTS seasons_user_key TEXT;
+        ADD COLUMN IF NOT EXISTS seasons_user_key TEXT,
+        ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
+    `);
+
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS profile_api_tokens (
+        id UUID PRIMARY KEY,
+        profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        label TEXT,
+        token_hash TEXT NOT NULL UNIQUE,
+        token_prefix TEXT NOT NULL,
+        scopes TEXT[] NOT NULL DEFAULT ARRAY['timelines:read', 'timelines:write', 'mcp:access'],
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_used_at TIMESTAMPTZ,
+        expires_at TIMESTAMPTZ,
+        revoked_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS profile_api_tokens_profile_idx ON profile_api_tokens (profile_id);
     `);
 
     await this.pool.query(`
@@ -150,7 +168,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     await this.pool.query(`
       INSERT INTO timeline_boards (
         id, slug, title, description, icon, color_theme, vibe_id, board_kind, board_mode,
-        privacy, owner_profile_id, default_actor_id, seasons_stream_slug, seasons_feed_slug, is_default
+        privacy, allow_agents, owner_profile_id, default_actor_id, seasons_stream_slug, seasons_feed_slug, is_default
       ) VALUES (
         'board-personal-diary',
         'personal-diary',
@@ -162,12 +180,28 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         'CUSTOM_PROJECT',
         'DIARY',
         'PRIVATE',
+        FALSE,
         '1f3e6a64-721c-4d1d-8d52-6c3f4e30d30b'::uuid,
         'actor-alexey',
         'lemon-universe',
         'universe-personal-diary',
         FALSE
       ) ON CONFLICT (id) DO NOTHING;
+
+      -- Strictly isolate personal diaries from AI agents & MCP
+      UPDATE timeline_boards
+      SET privacy = 'PRIVATE',
+          allow_agents = FALSE
+      WHERE id IN ('board-personal-diary', 'board-1795265300368-4996')
+         OR slug IN ('personal-diary', 'letyashchiy-dnevnik-jli');
+
+      DELETE FROM timeline_board_members m
+      USING timeline_boards b, profiles p
+      WHERE m.board_id = b.id
+        AND p.id = m.profile_id
+        AND b.allow_agents = FALSE
+        AND (m.role = 'AGENT' OR p.player_type = 'AGENT' OR COALESCE(p.is_admin, FALSE) = TRUE)
+        AND m.profile_id IS DISTINCT FROM b.owner_profile_id;
 
       INSERT INTO timeline_board_members (id, board_id, profile_id, role, can_post, can_cross_link, added_by_profile_id)
       VALUES

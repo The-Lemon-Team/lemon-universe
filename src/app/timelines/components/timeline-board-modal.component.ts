@@ -20,6 +20,7 @@ export interface CreateBoardSubmitPayload {
   hashtags: string[];
   boardMode: TimelineBoardMode;
   privacy: BoardPrivacy;
+  allowAgents: boolean;
   defaultActorId: string;
   seasonsFeedSlug: string;
   memberProfileIds: string[];
@@ -31,6 +32,7 @@ export interface EditBoardSubmitPayload {
   hashtags: string[];
   boardMode: TimelineBoardMode;
   privacy: BoardPrivacy;
+  allowAgents: boolean;
   defaultActorId: string;
   seasonsFeedSlug: string;
 }
@@ -59,6 +61,7 @@ export class TimelineBoardModalComponent {
   readonly selectedHashtags = signal<string[]>([]);
   modeDraft: TimelineBoardMode = 'DIARY';
   privacyDraft: BoardPrivacy = 'PRIVATE';
+  allowAgentsDraft = true;
   defaultActorDraft = '';
   feedSlugDraft = '';
   readonly selectedMembers = signal<string[]>([]);
@@ -91,11 +94,15 @@ export class TimelineBoardModalComponent {
           );
           this.modeDraft = board.boardMode || 'DIARY';
           this.privacyDraft = board.privacy || 'PRIVATE';
+          this.allowAgentsDraft = board.allowAgents !== false;
           this.defaultActorDraft = board.defaultActorId || this.actors()[0]?.id || '';
           this.feedSlugDraft = board.seasonsFeedSlug || '';
           this.selectedMembers.set([]);
-        } else if (!this.defaultActorDraft && this.actors().length > 0) {
-          this.defaultActorDraft = this.actors()[0].id;
+        } else {
+          this.allowAgentsDraft = true;
+          if (!this.defaultActorDraft && this.actors().length > 0) {
+            this.defaultActorDraft = this.actors()[0].id;
+          }
         }
       },
       { allowSignalWrites: true },
@@ -104,7 +111,9 @@ export class TimelineBoardModalComponent {
 
   otherProfiles(): Profile[] {
     const active = this.activeProfileId();
-    return this.profiles().filter((p) => p.id !== active);
+    return this.profiles().filter(
+      (p) => p.id !== active && (this.allowAgentsDraft || (p.playerType !== 'AGENT' && !p.isAdmin)),
+    );
   }
 
   toggleMember(profileId: string): void {
@@ -131,19 +140,22 @@ export class TimelineBoardModalComponent {
         hashtags,
         boardMode: this.modeDraft,
         privacy: this.privacyDraft,
+        allowAgents: this.allowAgentsDraft,
         defaultActorId,
         seasonsFeedSlug: this.feedSlugDraft.trim(),
       });
     } else {
+      const allowedSet = new Set(this.otherProfiles().map((p) => p.id));
       this.create.emit({
         title,
         description,
         hashtags,
         boardMode: this.modeDraft,
         privacy: this.privacyDraft,
+        allowAgents: this.allowAgentsDraft,
         defaultActorId,
         seasonsFeedSlug: this.feedSlugDraft.trim(),
-        memberProfileIds: this.selectedMembers(),
+        memberProfileIds: this.selectedMembers().filter((id) => allowedSet.has(id)),
       });
     }
     this.resetForm();
@@ -155,6 +167,7 @@ export class TimelineBoardModalComponent {
     this.selectedHashtags.set([]);
     this.modeDraft = 'DIARY';
     this.privacyDraft = 'PRIVATE';
+    this.allowAgentsDraft = true;
     this.defaultActorDraft = '';
     this.feedSlugDraft = '';
     this.selectedMembers.set([]);

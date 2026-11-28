@@ -89,9 +89,18 @@ export class TimelinesService {
 
   readonly visibleBoards$: Observable<TimelineBoard[]> = combineLatest([
     this.allBoards$,
-    this.profileService.activeProfileId$,
+    this.profileService.activeProfile$,
   ]).pipe(
-    map(([boards, profileId]) => boards.filter((b) => !b.isArchived && canViewBoard(b, profileId))),
+    map(([boards, profile]) =>
+      boards.filter(
+        (b) =>
+          !b.isArchived &&
+          canViewBoard(b, profile.id, {
+            isAdmin: Boolean(profile.isAdmin),
+            isAgent: profile.playerType === 'AGENT',
+          }),
+      ),
+    ),
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 
@@ -109,6 +118,14 @@ export class TimelinesService {
       .subscribe((profileId) => {
         this.refreshFromBackend(profileId);
       });
+  }
+
+  private getAccessCtx() {
+    const profile = this.profileService.currentProfile;
+    return {
+      isAdmin: Boolean(profile?.isAdmin),
+      isAgent: profile?.playerType === 'AGENT',
+    };
   }
 
   clearStatus(): void {
@@ -138,7 +155,8 @@ export class TimelinesService {
         this.boardsSubject.next(boards);
         this.boardsLoadedSubject.next(true);
 
-        const visible = boards.filter((b) => !b.isArchived && canViewBoard(b, profileId));
+        const accessCtx = this.getAccessCtx();
+        const visible = boards.filter((b) => !b.isArchived && canViewBoard(b, profileId, accessCtx));
         if (this.pendingBoardIdOrSlug) {
           const pending = visible.find(
             (b) => b.id === this.pendingBoardIdOrSlug || b.slug === this.pendingBoardIdOrSlug,
@@ -208,7 +226,8 @@ export class TimelinesService {
       boards.find((b) => b.id === raw || b.id === decoded) ??
       boards.find((b) => b.slug === raw || b.slug === decoded);
 
-    if (found && canViewBoard(found, this.profileService.currentProfileId)) {
+    const accessCtx = this.getAccessCtx();
+    if (found && canViewBoard(found, this.profileService.currentProfileId, accessCtx)) {
       if (this.activeBoardIdSubject.value !== found.id) {
         this.activeBoardIdSubject.next(found.id);
       }
@@ -216,11 +235,19 @@ export class TimelinesService {
   }
 
   canPost(board: TimelineBoard): boolean {
-    return canPostToBoard(board, this.profileService.currentProfileId);
+    return canPostToBoard(
+      board,
+      this.profileService.currentProfileId,
+      this.getAccessCtx(),
+    );
   }
 
   canManageMembers(board: TimelineBoard): boolean {
-    return canManageBoardMembers(board, this.profileService.currentProfileId);
+    return canManageBoardMembers(
+      board,
+      this.profileService.currentProfileId,
+      this.getAccessCtx(),
+    );
   }
 
   createBoard(input: {
@@ -232,6 +259,7 @@ export class TimelinesService {
     boardKind?: TimelineBoardKind;
     boardMode?: TimelineBoardMode;
     privacy?: BoardPrivacy;
+    allowAgents?: boolean;
     defaultActorId?: string;
     seasonsFeedSlug?: string;
     memberProfileIds?: string[];
@@ -243,6 +271,7 @@ export class TimelinesService {
     const slug = `${slugBase}-${Math.random().toString(36).slice(2, 5)}`;
     const mode: TimelineBoardMode = input.boardMode || 'DIARY';
     const privacy: BoardPrivacy = input.privacy || 'PRIVATE';
+    const allowAgents = input.allowAgents !== false;
 
     const members: TimelineBoardMember[] = [
       {
@@ -280,6 +309,7 @@ export class TimelinesService {
       boardKind: input.boardKind || (mode === 'AGENT_SUMMARY' ? 'CODING_SESSIONS' : 'CUSTOM_PROJECT'),
       boardMode: mode,
       privacy,
+      allowAgents,
       ownerProfileId,
       defaultActorId: input.defaultActorId || undefined,
       members,
@@ -332,6 +362,7 @@ export class TimelinesService {
       hashtags?: string[];
       boardMode?: TimelineBoardMode;
       privacy?: BoardPrivacy;
+      allowAgents?: boolean;
       defaultActorId?: string | null;
       seasonsFeedSlug?: string;
       isArchived?: boolean;
@@ -449,7 +480,7 @@ export class TimelinesService {
     worldMoment?: NoteWorldMomentSnapshot | null;
   }): CloudDayNote | null {
     const profileId = this.profileService.currentProfileId;
-    if (!canPostToBoard(input.board, profileId)) {
+    if (!canPostToBoard(input.board, profileId, this.getAccessCtx())) {
       this.setStatus('Нет прав на добавление записей в этот приватный TimeLine.');
       return null;
     }
@@ -683,6 +714,7 @@ export class TimelinesService {
 
   getCompatibleCrossLinkCandidates(sourceBoard: TimelineBoard): CloudDayNote[] {
     const profileId = this.profileService.currentProfileId;
+    const accessCtx = this.getAccessCtx();
     const srcPrivacy = getBoardPrivacy(sourceBoard);
     const compatibleBoards = new Set(
       this.boardsSubject.value
@@ -691,7 +723,7 @@ export class TimelinesService {
             !b.isArchived &&
             b.id !== sourceBoard.id &&
             getBoardPrivacy(b) === srcPrivacy &&
-            canViewBoard(b, profileId),
+            canViewBoard(b, profileId, accessCtx),
         )
         .map((b) => b.id),
     );
@@ -709,7 +741,7 @@ export class TimelinesService {
     relationLabel?: string,
   ): { ok: boolean; reason?: string } {
     const profileId = this.profileService.currentProfileId;
-    const check = validateCrossLinkAccess(sourceBoard, targetBoard, profileId);
+    const check = validateCrossLinkAccess(sourceBoard, targetBoard, profileId, this.getAccessCtx());
     if (!check.allowed) {
       this.setStatus(check.reason || 'Кросс-ссылка запрещена правилами приватности.');
       return { ok: false, reason: check.reason };
@@ -815,6 +847,7 @@ export class TimelinesService {
         input.targetBoard,
         input.sourceBoard,
         input.agentProfileId,
+        { ...this.getAccessCtx(), isAgent: true },
       );
       if (!check.allowed) {
         return { ok: false, reason: check.reason };

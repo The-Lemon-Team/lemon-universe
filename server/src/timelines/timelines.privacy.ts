@@ -5,6 +5,7 @@ export type BoardMemberRole = 'OWNER' | 'EDITOR' | 'MEMBER' | 'AGENT' | 'VIEWER'
 export interface BoardPrivacySubject {
   id: string;
   privacy: BoardPrivacy;
+  allowAgents?: boolean;
   ownerProfileId?: string | null;
 }
 
@@ -16,26 +17,61 @@ export interface BoardMemberPermission {
   canCrossLink: boolean;
 }
 
+export interface BoardAccessContext {
+  isAdmin?: boolean;
+  isAgent?: boolean;
+  isMcp?: boolean;
+  isTokenAuth?: boolean;
+}
+
+function normalizeAccessContext(ctxOrAdmin: boolean | BoardAccessContext = false): BoardAccessContext {
+  if (typeof ctxOrAdmin === 'boolean') {
+    return { isAdmin: ctxOrAdmin };
+  }
+  return ctxOrAdmin ?? {};
+}
+
+export function isAgentAccessBlocked(
+  board: Pick<BoardPrivacySubject, 'allowAgents'>,
+  ctxOrAdmin: boolean | BoardAccessContext = false,
+): boolean {
+  if (board.allowAgents !== false) return false;
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  return Boolean(ctx.isMcp || ctx.isAgent || ctx.isAdmin || ctx.isTokenAuth);
+}
+
 export function canViewBoard(
   board: BoardPrivacySubject,
   profileId: string | null | undefined,
   members: BoardMemberPermission[],
+  ctxOrAdmin: boolean | BoardAccessContext = false,
 ): boolean {
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  if (isAgentAccessBlocked(board, ctx)) return false;
   if (board.privacy === 'PUBLIC') return true;
   if (!profileId) return false;
   if (board.ownerProfileId === profileId) return true;
-  return members.some((m) => m.boardId === board.id && m.profileId === profileId);
+  return members.some(
+    (m) =>
+      m.boardId === board.id &&
+      m.profileId === profileId &&
+      !(board.allowAgents === false && m.role === 'AGENT'),
+  );
 }
 
 export function canPostToBoard(
   board: BoardPrivacySubject,
   profileId: string | null | undefined,
   members: BoardMemberPermission[],
+  ctxOrAdmin: boolean | BoardAccessContext = false,
 ): boolean {
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  if (isAgentAccessBlocked(board, ctx)) return false;
   if (!profileId) return false;
   if (board.ownerProfileId === profileId) return true;
   const member = members.find((m) => m.boardId === board.id && m.profileId === profileId);
   if (member) {
+    if (board.allowAgents === false && member.role === 'AGENT') return false;
     return member.role !== 'VIEWER' && member.canPost;
   }
   return board.privacy === 'PUBLIC';
@@ -45,7 +81,11 @@ export function canManageBoardMembers(
   board: BoardPrivacySubject,
   profileId: string | null | undefined,
   members: BoardMemberPermission[],
+  ctxOrAdmin: boolean | BoardAccessContext = false,
 ): boolean {
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  if (isAgentAccessBlocked(board, ctx)) return false;
+  if (ctx.isAdmin && board.privacy === 'PUBLIC') return true;
   if (!profileId) return false;
   if (board.ownerProfileId === profileId) return true;
   const member = members.find((m) => m.boardId === board.id && m.profileId === profileId);
@@ -60,8 +100,8 @@ export interface CrossLinkValidationResult {
 /**
  * Enforces the strict TimeLines cross-link privacy invariant:
  * 1. Source and target boards must be in the exact same privacy field (PUBLIC <-> PUBLIC or PRIVATE <-> PRIVATE).
- * 2. The acting profile (human user or AI agent) must have cross-link write permission on the source board
- *    and visibility/membership access on the target board (plus cross-link permission if pushing onto a shared main board).
+ * 2. Boards with `allowAgents === false` are strictly closed to AI agents, MCP callers, and admin/API tokens.
+ * 3. On PRIVATE boards, global admins do NOT bypass membership — the acting profile must be owner or explicit member.
  */
 export function validateCrossLinkAccess(
   sourceBoard: BoardPrivacySubject,
@@ -69,7 +109,16 @@ export function validateCrossLinkAccess(
   profileId: string | null | undefined,
   sourceMembers: BoardMemberPermission[],
   targetMembers: BoardMemberPermission[],
+  ctxOrAdmin: boolean | BoardAccessContext = false,
 ): CrossLinkValidationResult {
+  const ctx = normalizeAccessContext(ctxOrAdmin);
+  if (isAgentAccessBlocked(sourceBoard, ctx) || isAgentAccessBlocked(targetBoard, ctx)) {
+    return {
+      allowed: false,
+      reason: 'Доступ AI-агентов, MCP и токенов к этому приватному дневнику отключён.',
+    };
+  }
+
   if (sourceBoard.id === targetBoard.id) {
     return { allowed: true };
   }
@@ -81,15 +130,23 @@ export function validateCrossLinkAccess(
     };
   }
 
+  if (ctx.isAdmin && sourceBoard.privacy === 'PUBLIC' && targetBoard.privacy === 'PUBLIC') {
+    return { allowed: true };
+  }
+
   if (!profileId) {
     return { allowed: false, reason: 'Не указан активный профиль пользователя или агента.' };
   }
 
-  const canActOnSource = canPostToBoard(sourceBoard, profileId, sourceMembers);
+  const canActOnSource = canPostToBoard(sourceBoard, profileId, sourceMembers, ctx);
   const sourceMember = sourceMembers.find((m) => m.boardId === sourceBoard.id && m.profileId === profileId);
   const sourceLinkAllowed =
     sourceBoard.ownerProfileId === profileId ||
-    (sourceMember ? sourceMember.canCrossLink && sourceMember.role !== 'VIEWER' : canActOnSource);
+    (sourceMember
+      ? sourceMember.canCrossLink &&
+        sourceMember.role !== 'VIEWER' &&
+        !(sourceBoard.allowAgents === false && sourceMember.role === 'AGENT')
+      : canActOnSource);
 
   if (!sourceLinkAllowed) {
     return {
@@ -98,7 +155,7 @@ export function validateCrossLinkAccess(
     };
   }
 
-  const canSeeTarget = canViewBoard(targetBoard, profileId, targetMembers);
+  const canSeeTarget = canViewBoard(targetBoard, profileId, targetMembers, ctx);
   if (!canSeeTarget) {
     return {
       allowed: false,

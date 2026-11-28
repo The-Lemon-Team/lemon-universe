@@ -257,3 +257,106 @@ test('getNotes with compact=true omits heavy metadata and empty optional fields'
   const noteQuery = capture.queries.find((q) => q.sql.includes('n.board_id AS "boardId"'));
   assert.ok(noteQuery && !noteQuery.sql.includes('media_attachments'));
 });
+
+test('personal diaries with allowAgents=false are hidden and blocked for MCP, AGENT, and admin callers', async () => {
+  const AGENT_PROFILE_ID = 'a7e49c10-9100-4b22-a811-9000a6e17001';
+  const ADMIN_PROFILE_ID = '786b4c36-0701-49b9-b5f7-0f9affc23356';
+  const boards = [
+    {
+      id: 'board-personal-diary',
+      slug: 'personal-diary',
+      title: '📓 Личный Дневник (Private)',
+      privacy: 'PRIVATE',
+      allowAgents: false,
+      ownerProfileId: OWNER_ID,
+    },
+    {
+      id: 'board-1795265300368-4996',
+      slug: 'letyashchiy-dnevnik-jli',
+      title: 'Летящий Дневник',
+      privacy: 'PRIVATE',
+      allowAgents: false,
+      ownerProfileId: OWNER_ID,
+    },
+    {
+      id: 'board-coding-sessions',
+      slug: 'coding-sessions',
+      title: 'Сессии Кодинга',
+      privacy: 'PUBLIC',
+      allowAgents: true,
+      ownerProfileId: AGENT_PROFILE_ID,
+    },
+  ];
+  const members = [
+    {
+      boardId: 'board-personal-diary',
+      profileId: AGENT_PROFILE_ID,
+      role: 'AGENT',
+      canPost: true,
+      canCrossLink: true,
+    },
+  ];
+
+  const db = {
+    query: async (sql: string, params: unknown[] = []) => {
+      if (sql.includes('FROM profiles WHERE id')) {
+        const pid = params[0];
+        if (pid === AGENT_PROFILE_ID) return { rows: [{ isAdmin: false, playerType: 'AGENT' }] };
+        if (pid === ADMIN_PROFILE_ID) return { rows: [{ isAdmin: true, playerType: 'GM' }] };
+        if (pid === OWNER_ID) return { rows: [{ isAdmin: false, playerType: 'HUMAN' }] };
+        return { rows: [] };
+      }
+      if (sql.includes('FROM timeline_board_members')) return { rows: members };
+      if (sql.includes('FROM timeline_boards b') && sql.includes('WHERE b.id = $1 OR b.slug = $1')) {
+        const found = boards.find((b) => b.id === params[0] || b.slug === params[0]);
+        return { rows: found ? [found] : [] };
+      }
+      if (sql.includes('FROM timeline_boards b')) return { rows: boards };
+      if (sql.includes('FROM timeline_notes n')) {
+        return { rows: [{ id: 'n-diary', boardId: 'board-personal-diary', text: 'Secret' }] };
+      }
+      return { rows: [] };
+    },
+  };
+
+  const service = new TimelinesService(db as any, { syncTimelineNote: async () => ({ synced: false }) } as any);
+
+  // Headerless / unauthenticated caller sees only PUBLIC boards (never human owner's private diaries)
+  const anonBoards = await service.getBoards();
+  assert.deepEqual(anonBoards.map((b: any) => b.id), ['board-coding-sessions']);
+
+  // Human owner without MCP/token/agent sees all 3 boards
+  const humanBoards = await service.getBoards(OWNER_ID);
+  assert.equal(humanBoards.length, 3);
+
+  // Human owner via MCP cannot see or read/write personal-diary or letyashchiy-dnevnik-jli
+  const mcpBoards = await service.getBoards(OWNER_ID, false, { isMcp: true });
+  assert.deepEqual(mcpBoards.map((b: any) => b.id), ['board-coding-sessions']);
+  await assert.rejects(
+    () => service.getNotes({ boardId: 'letyashchiy-dnevnik-jli', profileId: OWNER_ID }, { isMcp: true }),
+    ForbiddenException,
+  );
+  await assert.rejects(
+    () => service.createNote({ boardId: 'personal-diary', text: 'Nope' }, OWNER_ID, { isMcp: true }),
+    ForbiddenException,
+  );
+
+  // AGENT profile and admin profile are blocked too
+  const agentBoards = await service.getBoards(AGENT_PROFILE_ID);
+  assert.deepEqual(agentBoards.map((b: any) => b.id), ['board-coding-sessions']);
+  const adminBoards = await service.getBoards(ADMIN_PROFILE_ID);
+  assert.deepEqual(adminBoards.map((b: any) => b.id), ['board-coding-sessions']);
+  await assert.rejects(
+    () => service.getBoard('letyashchiy-dnevnik-jli', ADMIN_PROFILE_ID),
+    ForbiddenException,
+  );
+  await assert.rejects(
+    () =>
+      service.addOrUpdateBoardMember(
+        'board-1795265300368-4996',
+        { profileId: AGENT_PROFILE_ID, role: 'AGENT' },
+        OWNER_ID,
+      ),
+    ForbiddenException,
+  );
+});

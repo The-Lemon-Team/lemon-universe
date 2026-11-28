@@ -41,15 +41,20 @@
                   class="px-2.5 py-1 rounded-xl font-label-ui text-[11px] font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
                   [class]="
                     (profileService.activeProfileId$ | async) === profile.id
-                      ? profile.playerType === 'AGENT'
-                        ? 'bg-violet-600 text-white shadow-xs'
-                        : 'bg-primary text-on-primary shadow-xs'
+                      ? profile.isAdmin
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : profile.playerType === 'AGENT'
+                          ? 'bg-violet-600 text-white shadow-xs'
+                          : 'bg-primary text-on-primary shadow-xs'
                       : 'text-on-surface-variant hover:text-on-surface'
                   "
-                  [title]="'Активный аккаунт: ' + profile.displayName"
+                  [title]="'Активный аккаунт: ' + profile.displayName + (profile.isAdmin ? ' (Admin)' : '')"
                 >
-                  <span class="material-symbols-rounded text-xs">{{ profile.avatarIcon || 'person' }}</span>
+                  <span class="material-symbols-rounded text-xs">{{ profile.avatarIcon || (profile.isAdmin ? 'admin_panel_settings' : 'person') }}</span>
                   <span>{{ profile.displayName }}</span>
+                  @if (profile.isAdmin) {
+                    <span class="px-1 py-0.2 rounded bg-white/20 text-[9px] font-black uppercase tracking-wider">ADM</span>
+                  }
                 </button>
               }
               <button

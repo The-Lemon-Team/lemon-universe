@@ -10,6 +10,9 @@ export function buildSwaggerDocument(app: INestApplication): OpenAPIObject {
         'OpenAPI-схемы синхронизированы с MCP-сервером (/mcp).',
     )
     .setVersion('0.3.0')
+    .addBearerAuth()
+    .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, 'api-key')
+    .addTag('auth', 'Аутентификация по токенам и проверка текущего профиля')
     .addTag('timelines', 'TimeLine-доски, заметки, кросс-ссылки и сводки агентов')
     .addTag('actors', 'Персонажи Lemon Universe и статистика')
     .addTag('profiles', 'Профили игроков и AI-агентов')

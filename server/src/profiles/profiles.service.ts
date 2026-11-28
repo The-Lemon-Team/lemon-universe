@@ -16,6 +16,12 @@ export class RegisterProfileDto {
   @ApiPropertyOptional({ description: 'Player type', enum: ['HUMAN', 'AGENT', 'GM'], default: 'HUMAN' })
   playerType?: 'HUMAN' | 'AGENT' | 'GM';
 
+  @ApiPropertyOptional({
+    description: 'Grant global administrator privileges across all TimeLines boards (PUBLIC and PRIVATE)',
+    default: false,
+  })
+  isAdmin?: boolean;
+
   @ApiPropertyOptional({ description: 'Default Seasons feed slug' })
   defaultFeedSlug?: string;
 
@@ -46,6 +52,7 @@ export class ProfilesService {
         display_name AS "displayName",
         avatar_icon AS "avatarIcon",
         player_type AS "playerType",
+        COALESCE(is_admin, FALSE) AS "isAdmin",
         default_feed_slug AS "defaultFeedSlug",
         seasons_user_id AS "seasonsUserId",
         (seasons_user_key IS NOT NULL AND seasons_user_key <> '') AS "hasSeasonsKey",
@@ -64,19 +71,25 @@ export class ProfilesService {
       .replace(/[^a-z0-9_-]+/g, '_');
     const displayName = (dto.displayName || cleanHandle).trim();
     const playerType = dto.playerType || 'HUMAN';
-    const avatarIcon = dto.avatarIcon || (playerType === 'AGENT' ? 'smart_toy' : 'person');
+    const hasIsAdmin = dto.isAdmin !== undefined;
+    const isAdmin = Boolean(dto.isAdmin);
+    const avatarIcon =
+      dto.avatarIcon ||
+      (isAdmin ? 'admin_panel_settings' : playerType === 'AGENT' ? 'smart_toy' : 'person');
     const defaultFeedSlug = dto.defaultFeedSlug || `universe-${cleanHandle}-feed`;
 
     const { rows } = await this.db.query(
       `
         INSERT INTO profiles (
-          id, handle, display_name, avatar_icon, player_type, default_feed_slug,
+          id, handle, display_name, avatar_icon, player_type, is_admin, default_feed_slug,
           seasons_user_id, seasons_user_key
         )
-        VALUES ($1::uuid, $2, $3, $4, $5::"PlayerType", $6, $7, $8)
+        VALUES ($1::uuid, $2, $3, $4, $5::"PlayerType", $6, $7, $8, $9)
         ON CONFLICT (handle) DO UPDATE SET
           display_name = EXCLUDED.display_name,
           avatar_icon = EXCLUDED.avatar_icon,
+          player_type = COALESCE(EXCLUDED.player_type, profiles.player_type),
+          is_admin = CASE WHEN $10::boolean THEN EXCLUDED.is_admin ELSE profiles.is_admin END,
           seasons_user_id = COALESCE(EXCLUDED.seasons_user_id, profiles.seasons_user_id),
           seasons_user_key = COALESCE(EXCLUDED.seasons_user_key, profiles.seasons_user_key)
         RETURNING
@@ -85,6 +98,7 @@ export class ProfilesService {
           display_name AS "displayName",
           avatar_icon AS "avatarIcon",
           player_type AS "playerType",
+          COALESCE(is_admin, FALSE) AS "isAdmin",
           default_feed_slug AS "defaultFeedSlug",
           seasons_user_id AS "seasonsUserId",
           (seasons_user_key IS NOT NULL AND seasons_user_key <> '') AS "hasSeasonsKey",
@@ -96,9 +110,11 @@ export class ProfilesService {
         displayName,
         avatarIcon,
         playerType,
+        isAdmin,
         defaultFeedSlug,
         dto.seasonsUserId?.trim() || null,
         dto.seasonsUserKey?.trim() || null,
+        hasIsAdmin,
       ],
     );
     return rows[0];
@@ -121,6 +137,7 @@ export class ProfilesService {
           display_name AS "displayName",
           avatar_icon AS "avatarIcon",
           player_type AS "playerType",
+          COALESCE(is_admin, FALSE) AS "isAdmin",
           default_feed_slug AS "defaultFeedSlug",
           seasons_user_id AS "seasonsUserId",
           (seasons_user_key IS NOT NULL AND seasons_user_key <> '') AS "hasSeasonsKey",

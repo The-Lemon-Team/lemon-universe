@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  MediaAsset,
   MediaIngestRequest,
   MediaLifecycleAxon,
   MediaVisibility,
@@ -7,6 +8,7 @@ import {
 import {
   IngestSeasonNoteInput,
   NoteMediaAttachmentInput,
+  NoteTodoItem,
   SeasonsApiClient,
   SeasonsCombinatorBridge,
   SeasonsMediaAxon,
@@ -760,5 +762,184 @@ export class SeasonsBridgeService {
         streamSlug: payload.streamSlug || 'lemon-universe',
       };
     }
+  }
+
+  /** Queries Media Hub assets stored under a character's folder or tagged with `character:<actorId>`. */
+  async queryActorMediaHubAssets(
+    actorId: string,
+    opts?: { tag?: string; limit?: number },
+  ): Promise<MediaAsset[]> {
+    const cleanActorId = actorId.trim();
+    if (!cleanActorId) return [];
+    const folderPath = `universe/characters/${cleanActorId}`;
+    const limit = opts?.limit ?? 50;
+
+    try {
+      const byFolder = await this.mediaAxon.apiClient.listAssets({
+        folderPath,
+        ...(opts?.tag ? { tag: opts.tag } : {}),
+        limit,
+      });
+      if (Array.isArray(byFolder?.items) && byFolder.items.length > 0) {
+        return byFolder.items;
+      }
+
+      const byTag = await this.mediaAxon.apiClient.listAssets({
+        tag: opts?.tag || `character:${cleanActorId}`,
+        limit,
+      });
+      return Array.isArray(byTag?.items) ? byTag.items : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Resolves Media Hub asset IDs into NoteMediaAttachmentInput entries, tracking usage when viewed. */
+  async resolveMediaHubAttachments(
+    mediaAssetIds: string[],
+    opts?: { trackUsage?: boolean },
+  ): Promise<NoteMediaAttachmentInput[]> {
+    const uniqueIds = Array.from(new Set(mediaAssetIds.map((id) => id.trim()).filter(Boolean)));
+    if (uniqueIds.length === 0) return [];
+
+    const attachments: NoteMediaAttachmentInput[] = [];
+    for (let i = 0; i < uniqueIds.length; i++) {
+      const assetId = uniqueIds[i];
+      try {
+        const view = await this.mediaAxon.viewMedia({
+          assetId,
+          trackUsage: opts?.trackUsage ?? true,
+        });
+        attachments.push(
+          this.defaultSeasonsMediaAxon.toNoteAttachment(view.asset, {
+            isMain: i === 0,
+            resolvedView: view,
+          }),
+        );
+      } catch {
+        // Fallback: keep minimal reference when Media Hub is unreachable
+      }
+    }
+    return attachments;
+  }
+
+  /** Syncs a character worldview/vector note to the character's dedicated Lemon Seasons feed. */
+  async syncCharacterViewNote(input: {
+    note: TimelineNoteSyncPayload;
+    actor: { id: string; name: string; title?: string; tower?: string | null };
+    vectorTags?: string[];
+    todoList?: NoteTodoItem[];
+  }): Promise<{ synced: boolean; noteId?: string; feedSlug: string; externalId: string; error?: string }> {
+    const feedSlug = `character-${input.actor.id}`;
+    const streamSlug = this.normalizeStreamSlug('lemon-universe');
+    const externalId = `character-view:${input.actor.id}:${input.note.id}`;
+    const ctx = await this.resolveAccountContext(input.note.authorProfileId);
+    const summaryText = input.note.text.replace(/\s+/g, ' ').trim();
+    const title =
+      input.note.title?.trim() || `${input.actor.name}: ${Array.from(summaryText).slice(0, 64).join('')}`;
+    const mediaList = Array.isArray(input.note.mediaAttachments) ? input.note.mediaAttachments : [];
+    const existingAssetIds = mediaList
+      .map((m) => m.mediaAssetId)
+      .filter((id): id is string => Boolean(id));
+
+    const tags = Array.from(
+      new Set([
+        ...(input.note.tags || []),
+        ...(input.vectorTags || []),
+        'lemon-universe',
+        'character-views',
+        `actor:${input.actor.id}`,
+        `character:${input.actor.id}`,
+        ...(input.actor.tower ? [`tower:${input.actor.tower.toLowerCase()}`] : []),
+      ]),
+    );
+
+    try {
+      await ctx.bridge
+        .ensureTopology({
+          streamSlug,
+          streamTitle: '🌌 Lemon Universe',
+          feeds: [
+            {
+              slug: feedSlug,
+              title: `${input.actor.name} · Взгляды`,
+              description: input.actor.title || undefined,
+              icon: input.note.moodEmoji || '✨',
+              privacy: 'private',
+              hashtags: [`actor:${input.actor.id}`, 'character-views'],
+            },
+          ],
+        })
+        .catch(() => undefined);
+
+      const ingestInput: IngestSeasonNoteInput = {
+        externalId,
+        title,
+        content: input.note.text,
+        summary: Array.from(summaryText).slice(0, 180).join(''),
+        type: input.note.type === 'action' ? 'DONE' : input.note.type === 'proposal' ? 'EVENT' : 'SINGLE',
+        privacy: 'private',
+        ...(ctx.seasonsUserId ? { ownerUserId: ctx.seasonsUserId } : {}),
+        status: 'PUBLISHED',
+        feedSlug,
+        streamSlug,
+        author: input.actor.id,
+        startDate: `${input.note.dateKey}T${input.note.time.length === 5 ? `${input.note.time}:00` : input.note.time}Z`,
+        icon: input.note.moodEmoji || '✨',
+        tags,
+        origin: 'CHARACTER_VIEW',
+        ...(Array.isArray(input.todoList) && input.todoList.length > 0 ? { todoList: input.todoList } : {}),
+        ...(mediaList.length > 0 ? { images: mediaList } : {}),
+        ...(existingAssetIds.length > 0 ? { mediaAssetIds: existingAssetIds } : {}),
+        metadata: {
+          lemonUniverseKind: 'CharacterViewNote',
+          actorId: input.actor.id,
+          actorName: input.actor.name,
+          tower: input.actor.tower ?? null,
+          partyNoteId: input.note.id,
+          vectorTags: input.vectorTags || [],
+        },
+      };
+
+      const res =
+        existingAssetIds.length > 0 || mediaList.length > 0
+          ? await ctx.mediaAxon.ingestNoteWithMedia({ note: ingestInput, existingAssetIds })
+          : await ctx.bridge.ingestNote(ingestInput);
+
+      if (res.noteId) {
+        await this.db
+          .query(
+            `UPDATE timeline_notes
+             SET seasons_note_id = $1,
+                 seasons_external_id = $2,
+                 seasons_account_id = $3,
+                 seasons_synced_at = NOW()
+             WHERE id = $4`,
+            [res.noteId, externalId, ctx.seasonsUserId ?? null, input.note.id],
+          )
+          .catch(() => undefined);
+      }
+
+      return { synced: true, noteId: res.noteId, feedSlug, externalId };
+    } catch (err) {
+      return {
+        synced: false,
+        feedSlug,
+        externalId,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  /** Fetches character view notes synced into `character-<actorId>` in Lemon Seasons. */
+  async fetchCharacterSeasonsViews(
+    actorId: string,
+    opts?: { profileId?: string; limit?: number },
+  ) {
+    return this.fetchSeasonsFeedNotes({
+      feedSlug: `character-${actorId.trim()}`,
+      profileId: opts?.profileId,
+      limit: opts?.limit ?? 20,
+    });
   }
 }
