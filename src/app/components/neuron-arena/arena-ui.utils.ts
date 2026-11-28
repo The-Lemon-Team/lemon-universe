@@ -82,6 +82,7 @@ const ACTOR_ALIASES: Record<string, string[]> = {
     'берховене',
     'berkhoven',
     'berkhoven_friend',
+    'психоаналитик',
   ],
   'actor-baron': ['баррон', 'барон', 'барроном', 'бароном', 'baron'],
   'actor-professor': ['профессор', 'профессором', 'профессора', 'разум', 'professor'],
@@ -190,15 +191,6 @@ const ACTOR_ALIASES: Record<string, string[]> = {
     'проводник',
     'маг земли',
     'башня земли',
-  ],
-  'actor-berkhoven': [
-    'берховен',
-    'берховена',
-    'берховену',
-    'берховеном',
-    'berkhoven',
-    'berkhoven_friend',
-    'психоаналитик',
   ],
   'actor-yunosha': [
     'юноша',
