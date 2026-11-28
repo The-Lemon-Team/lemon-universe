@@ -13,6 +13,7 @@ export interface Profile {
   displayName: string;
   avatarIcon?: string;
   playerType?: PlayerType;
+  isAdmin?: boolean;
   defaultFeedSlug?: string;
   seasonsUserId?: string | null;
   hasSeasonsKey?: boolean;
@@ -293,6 +294,7 @@ export interface CodeRepoView {
 
 export type ArenaActorCategory = 'HUMAN' | 'MYTHIC' | 'CYBER' | 'SAGE';
 export type ArenaAccentColor = 'amber' | 'emerald' | 'indigo' | 'rose' | 'cyan' | 'violet';
+export type ArenaTower = 'FIRE' | 'AIR' | 'EARTH' | 'WATER';
 export type ArenaVoiceSource = 'MANUAL_PUPPET' | 'AUDIO_VOICE' | 'NEURAL_DRAFT';
 export type ArenaVoiceIntent = 'SUPPORT' | 'COUNTER_PROPOSE' | 'PARADOX_OPINION' | 'ANALYTICS';
 
@@ -311,6 +313,10 @@ export interface ArenaActorCard {
   paradoxPhilosophy: string;
   favoriteDesire: string;
   affinities: string[];
+  tower?: ArenaTower;
+  engineeringRole?: string;
+  everydayRole?: string;
+  workConditions?: string[];
   traits: {
     charisma: number;
     analytical: number;
@@ -606,6 +612,7 @@ export interface TimelineBoard {
   boardKind: TimelineBoardKind;
   boardMode?: TimelineBoardMode;
   privacy?: BoardPrivacy;
+  allowAgents?: boolean;
   ownerProfileId?: string | null;
   defaultActorId?: string | null;
   isArchived?: boolean;

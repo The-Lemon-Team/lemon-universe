@@ -1,0 +1,241 @@
+<div class="min-h-screen bg-background text-on-surface">
+  <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant/40 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3 flex-wrap">
+      <div class="flex items-center gap-3">
+        <a
+          routerLink="/party"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/30 text-xs font-bold no-underline text-on-surface"
+        >
+          <span class="material-symbols-rounded text-base">arrow_back</span>
+          <span>Party Suite</span>
+        </a>
+        <a
+          routerLink="/timelines"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-bold no-underline text-emerald-800 dark:text-emerald-200"
+        >
+          <span class="material-symbols-rounded text-base">view_timeline</span>
+          <span>TimeLines</span>
+        </a>
+        <div>
+          <h1 class="font-headline-sm text-base font-black text-on-surface">
+            💡 Биржа Предложений (Proposals & Торги)
+          </h1>
+          <p class="text-[11px] text-on-surface-variant">
+            Вдохновение персонажей · Ставки с условиями · Лидеры Сезонов · Потоки-посредники
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <label class="text-xs text-on-surface-variant font-semibold">Действующий герой:</label>
+        <select
+          [(ngModel)]="activeActorId"
+          (ngModelChange)="activeActorId.set($event)"
+          class="px-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs font-bold text-on-surface"
+        >
+          @for (actor of actors(); track actor.id) {
+            <option [value]="actor.id">{{ actor.name }}</option>
+          }
+        </select>
+
+        <button
+          type="button"
+          (click)="toggleComposer()"
+          class="px-3.5 py-1.5 rounded-xl bg-primary text-on-primary text-xs font-bold cursor-pointer shadow-xs"
+        >
+          {{ composerOpen() ? 'Закрыть форму' : '+ Новое предложение' }}
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-5">
+    <!-- Season Leaders Strip -->
+    @if (proposalsService.leaders().length > 0) {
+      <section class="rounded-2xl bg-surface-container-lowest border border-outline-variant/35 p-4 shadow-xs">
+        <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+            🏆 Лидеры Сезона и Аура Инициатив
+          </h2>
+          <span class="text-[11px] text-on-surface-variant">
+            Ранжирование по вдохновению и бюджету, запущенному в оборот
+          </span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          @for (leader of proposalsService.leaders(); track leader.actorId) {
+            <div class="rounded-xl bg-surface-container-low border border-outline-variant/25 p-3 flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-on-surface truncate">{{ leader.actorName }}</span>
+                <span class="text-[11px] font-bold text-amber-600 dark:text-amber-300">
+                  🔥 {{ leader.totalInspiration }}
+                </span>
+              </div>
+              <div class="text-[11px] text-on-surface-variant">
+                Предложений: {{ leader.proposalsCount }} · Бюджет: {{ leader.totalBudgetCommitted }}
+              </div>
+              @if (leader.projectKeys.length > 0) {
+                <div class="text-[10px] font-label-code-sm text-primary truncate">
+                  {{ leader.projectKeys.join(', ') }}
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    <!-- New Proposal Composer -->
+    @if (composerOpen()) {
+      <form
+        (ngSubmit)="createProposal()"
+        class="rounded-2xl bg-surface-container-lowest border border-primary/35 p-4 shadow-sm flex flex-col gap-3"
+      >
+        <h2 class="font-headline-sm text-sm font-bold text-on-surface">
+          ✨ Опубликовать Proposal в общий рынок
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <input
+            type="text"
+            [(ngModel)]="draftTitle"
+            name="draftTitle"
+            required
+            placeholder="Название предложения (напр. Vibe-Roomer: этап 2)"
+            class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+          />
+          <input
+            type="text"
+            [(ngModel)]="draftProjectKey"
+            name="draftProjectKey"
+            placeholder="Ключ проекта (напр. vibe-roomer, pocket-cosmos, spotdrop)"
+            class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+          />
+          <input
+            type="text"
+            [(ngModel)]="draftImplicitResource"
+            name="draftImplicitResource"
+            placeholder="Неявный ресурс (напр. ui-nature-concepts)"
+            class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+          />
+          <input
+            type="text"
+            [(ngModel)]="draftSeasonTag"
+            name="draftSeasonTag"
+            placeholder="Тег сезона / ауры (напр. season-vibe-air)"
+            class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+          />
+        </div>
+        <textarea
+          [(ngModel)]="draftSummary"
+          name="draftSummary"
+          required
+          rows="2"
+          placeholder="Опишите идею, зачем она команде и какие шаги нужны..."
+          class="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+        ></textarea>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+          <div class="flex items-center gap-2">
+            <input
+              type="number"
+              [(ngModel)]="draftBudget"
+              name="draftBudget"
+              min="0"
+              class="w-28 px-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+            />
+            <select
+              [(ngModel)]="draftCurrency"
+              name="draftCurrency"
+              class="px-2.5 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs font-bold text-on-surface"
+            >
+              <option value="AP">AP</option>
+              <option value="GAP">GAP</option>
+              <option value="FP">FP</option>
+              <option value="CLAY">CLAY</option>
+              <option value="DEW">DEW</option>
+              <option value="EMBER">EMBER</option>
+              <option value="BREEZE">BREEZE</option>
+            </select>
+          </div>
+          <input
+            type="text"
+            [(ngModel)]="draftConditionsText"
+            name="draftConditionsText"
+            placeholder="Условия через запятую (напр. реактивный стиль, приёмка Алисой)"
+            class="px-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface"
+          />
+          <div class="flex justify-end">
+            <button
+              type="submit"
+              class="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold cursor-pointer"
+            >
+              Опубликовать Proposal
+            </button>
+          </div>
+        </div>
+      </form>
+    }
+
+    <!-- Filters -->
+    <section class="flex items-center justify-between gap-3 flex-wrap">
+      <div class="flex items-center gap-1.5 flex-wrap">
+        @for (t of ['ALL', 'AIR', 'EARTH', 'WATER', 'FIRE']; track t) {
+          <button
+            type="button"
+            (click)="selectedTower.set($any(t))"
+            class="px-3 py-1 rounded-xl text-xs font-bold border cursor-pointer transition-colors"
+            [class]="
+              selectedTower() === t
+                ? 'bg-primary text-on-primary border-primary'
+                : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant/35'
+            "
+          >
+            {{ t === 'ALL' ? 'Все башни' : t }}
+          </button>
+        }
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <select
+          [ngModel]="selectedStatus()"
+          (ngModelChange)="selectedStatus.set($event)"
+          class="px-3 py-1.5 rounded-xl bg-surface-container-lowest border border-outline-variant/35 text-xs font-semibold text-on-surface"
+        >
+          <option value="ALL">Все статусы</option>
+          <option value="OPEN_FOR_BIDS">Открыты торги</option>
+          <option value="IN_PROGRESS">В работе</option>
+          <option value="SPLIT_BY_ZEUS">Разделено Зевсом</option>
+          <option value="ACCEPTED">Принято</option>
+        </select>
+
+        <input
+          type="search"
+          [(ngModel)]="searchQuery"
+          placeholder="Поиск по идее, герою, #проекту..."
+          class="px-3 py-1.5 rounded-xl bg-surface-container-lowest border border-outline-variant/35 text-xs text-on-surface w-60"
+        />
+      </div>
+    </section>
+
+    <!-- Proposals List -->
+    @if (proposalsService.loading()) {
+      <div class="p-8 text-center text-xs text-on-surface-variant">Загрузка предложений...</div>
+    } @else if (filteredProposals().length === 0) {
+      <div class="p-8 text-center rounded-2xl bg-surface-container-lowest border border-outline-variant/30 text-xs text-on-surface-variant">
+        По текущим фильтрам предложений пока нет.
+      </div>
+    } @else {
+      <div class="flex flex-col gap-3">
+        @for (proposal of filteredProposals(); track proposal.id) {
+          <app-proposal-card
+            [proposal]="proposal"
+            [actors]="actors()"
+            [activeActorId]="activeActorId()"
+            (inspire)="handleInspire($event)"
+            (submitBid)="handleSubmitBid($event)"
+            (splitByZeus)="handleSplitByZeus($event)"
+            (acceptProposal)="handleAccept($event)"
+          />
+        }
+      </div>
+    }
+  </main>
+</div>

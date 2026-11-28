@@ -39,6 +39,22 @@ test('ActorsService.findAll filters by category, tower, and search query', async
   assert.ok(fireActors.some((a) => a.id === 'actor-ansy'));
   assert.ok(!fireActors.some((a) => a.id === 'actor-yuka'));
 
+  const earthActors = await service.findAll({ tower: 'EARTH' });
+  assert.ok(earthActors.some((a) => a.id === 'actor-zeus'));
+  assert.ok(earthActors.some((a) => a.id === 'actor-alisa'));
+
+  const airActors = await service.findAll({ tower: 'AIR' });
+  assert.ok(airActors.some((a) => a.id === 'actor-easy'));
+  assert.ok(airActors.some((a) => a.id === 'actor-yunosha'));
+
+  const waterActors = await service.findAll({ tower: 'WATER' });
+  assert.ok(waterActors.some((a) => a.id === 'actor-berkhoven'));
+  assert.ok(waterActors.some((a) => a.id === 'actor-poseidon'));
+
+  const ansy = await service.findOne('actor-ansy');
+  assert.ok(ansy.affinities.includes('промо'));
+  assert.ok(Boolean(ansy.engineeringRole));
+
   const sages = await service.findAll({ category: 'SAGE' });
   assert.ok(sages.every((a) => a.category === 'SAGE'));
   assert.ok(sages.some((a) => a.id === 'actor-neurobi'));

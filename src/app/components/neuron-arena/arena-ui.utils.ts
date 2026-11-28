@@ -182,6 +182,25 @@ const ACTOR_ALIASES: Record<string, string[]> = {
     'маг земли',
     'башня земли',
   ],
+  'actor-berkhoven': [
+    'берховен',
+    'берховена',
+    'берховену',
+    'берховеном',
+    'berkhoven',
+    'berkhoven_friend',
+    'психоаналитик',
+  ],
+  'actor-yunosha': [
+    'юноша',
+    'юноши',
+    'юноше',
+    'юношей',
+    'yunosha',
+    'yunosha_vibe',
+    'vibe-roomer',
+    'вдохновитель',
+  ],
 };
 
 const STOP_WORDS = new Set(['из', 'для', 'под', 'над', 'тим', 'the']);

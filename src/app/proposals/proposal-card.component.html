@@ -1,0 +1,202 @@
+<article class="rounded-2xl bg-surface-container-lowest border border-outline-variant/35 p-4 shadow-xs flex flex-col gap-3">
+  <div class="flex items-start justify-between gap-3 flex-wrap">
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-2 flex-wrap mb-1">
+        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border" [class]="statusMeta().badgeClass">
+          {{ statusMeta().label }}
+        </span>
+        @if (authorTowerMeta(); as tm) {
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border" [class]="tm.badgeClass">
+            {{ tm.symbol }} {{ tm.label }}
+          </span>
+        }
+        @if (proposal().projectKey) {
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-label-code-sm bg-primary/10 text-primary font-bold">
+            #{{ proposal().projectKey }}
+          </span>
+        }
+        @if (proposal().seasonTag) {
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-label-code-sm bg-surface-container-high text-on-surface-variant">
+            ✨ {{ proposal().seasonTag }}
+          </span>
+        }
+      </div>
+
+      <h3 class="font-headline-sm text-base font-bold text-on-surface leading-snug">
+        {{ proposal().title }}
+      </h3>
+      <p class="text-xs text-on-surface-variant mt-1 leading-relaxed">
+        {{ proposal().summary }}
+      </p>
+    </div>
+
+    <div class="flex flex-col items-end gap-1 shrink-0 text-right">
+      <div class="px-3 py-1.5 rounded-xl bg-amber-500/12 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-bold text-xs">
+        {{ proposal().budgetAmount }} {{ proposal().currency }}
+      </div>
+      <span class="text-[11px] text-on-surface-variant">
+        Лидер: <strong>{{ proposal().authorActorName }}</strong>
+      </span>
+      <span class="text-[11px] text-primary font-semibold">
+        🔥 Вдохновение: {{ proposal().inspirationScore }}
+      </span>
+    </div>
+  </div>
+
+  @if (proposal().requiredConditions.length > 0 || proposal().implicitResource) {
+    <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
+      @if (proposal().implicitResource) {
+        <span class="px-2 py-0.5 rounded-md bg-violet-500/12 text-violet-700 dark:text-violet-300 border border-violet-500/25 font-medium">
+          Ресурс: {{ proposal().implicitResource }}
+        </span>
+      }
+      @for (cond of proposal().requiredConditions; track cond) {
+        <span class="px-2 py-0.5 rounded-md bg-surface-container-low text-on-surface-variant border border-outline-variant/25">
+          Условие: {{ cond }}
+        </span>
+      }
+    </div>
+  }
+
+  @if (proposal().verdictAssignments.length > 0) {
+    <div class="rounded-xl bg-surface-container-low border border-outline-variant/25 p-3 flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <span class="text-xs font-bold text-on-surface">⚖️ Вердикт и распределение ролей</span>
+        @if (proposal().verdictSummary) {
+          <span class="text-[11px] text-on-surface-variant">{{ proposal().verdictSummary }}</span>
+        }
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+        @for (item of proposal().verdictAssignments; track item.actorId + item.role) {
+          <div class="rounded-lg bg-surface-container-lowest border border-outline-variant/25 px-2.5 py-2 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-on-surface truncate">{{ item.actorName }}</div>
+              <div class="text-[11px] text-on-surface-variant truncate">{{ item.role }}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-md bg-primary/12 text-primary font-bold text-[11px] shrink-0">
+              {{ formatSharePercent(item.shareBps) }}
+            </span>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  @if (proposal().bids.length > 0) {
+    <div class="flex flex-col gap-1.5">
+      <span class="text-[11px] font-bold text-on-surface-variant uppercase tracking-wide">
+        Отклики / Ставки ({{ proposal().bids.length }})
+      </span>
+      @for (bid of proposal().bids; track bid.id) {
+        <div class="rounded-xl bg-surface-container-low/70 border border-outline-variant/20 px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-xs">
+          <div class="min-w-0 flex-1">
+            <span class="font-bold text-on-surface">{{ bid.bidderActorName }}</span>
+            <span class="text-on-surface-variant"> · {{ bid.proposedRole }}</span>
+            @if (bid.conditionNote) {
+              <div class="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
+                Условие: «{{ bid.conditionNote }}»
+              </div>
+            }
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-label-code-sm font-bold text-on-surface">{{ bid.bidAmount }} {{ proposal().currency }}</span>
+            <span class="text-[11px] text-on-surface-variant">({{ formatSharePercent(bid.shareBps) }})</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface-container-high">{{ bid.status }}</span>
+          </div>
+        </div>
+      }
+    </div>
+  }
+
+  <div class="flex items-center justify-between gap-2 pt-2 border-t border-outline-variant/20 flex-wrap">
+    <div class="flex items-center gap-2 flex-wrap">
+      <button
+        type="button"
+        (click)="inspire.emit({ proposalId: proposal().id, actorId: activeActorId() })"
+        class="px-2.5 py-1.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30 text-xs font-bold cursor-pointer transition-colors"
+      >
+        ✨ +5 Вдохновения
+      </button>
+      <button
+        type="button"
+        (click)="toggleBidForm()"
+        class="px-2.5 py-1.5 rounded-xl bg-primary/12 hover:bg-primary/20 text-primary border border-primary/30 text-xs font-bold cursor-pointer transition-colors"
+      >
+        🤝 Подать ставку
+      </button>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <button
+        type="button"
+        (click)="splitByZeus.emit(proposal().id)"
+        class="px-2.5 py-1.5 rounded-xl bg-violet-500/12 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 border border-violet-500/30 text-xs font-bold cursor-pointer transition-colors"
+      >
+        ⚡ Разделить Зевсом
+      </button>
+      @if (proposal().status !== 'ACCEPTED') {
+        <button
+          type="button"
+          (click)="acceptProposal.emit(proposal().id)"
+          class="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30 text-xs font-bold cursor-pointer transition-colors"
+        >
+          ✅ Принять вердикт
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (bidFormOpen()) {
+    <form (ngSubmit)="handleSubmitBid()" class="rounded-xl bg-surface-container-low border border-primary/25 p-3 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+      <input
+        type="text"
+        [(ngModel)]="bidRole"
+        name="bidRole"
+        required
+        placeholder="Роль в проекте (напр. Реактивные потоки)"
+        class="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface"
+      />
+      <input
+        type="text"
+        [(ngModel)]="bidCondition"
+        name="bidCondition"
+        placeholder="Условие (напр. только реактивный стиль)"
+        class="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface"
+      />
+      <div class="flex items-center gap-2">
+        <label class="text-[11px] text-on-surface-variant">Сумма:</label>
+        <input
+          type="number"
+          [(ngModel)]="bidAmount"
+          name="bidAmount"
+          min="0"
+          class="w-24 px-2 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface"
+        />
+        <label class="text-[11px] text-on-surface-variant">Доля (bps):</label>
+        <input
+          type="number"
+          [(ngModel)]="bidShareBps"
+          name="bidShareBps"
+          min="0"
+          max="10000"
+          class="w-24 px-2 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface"
+        />
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          (click)="toggleBidForm()"
+          class="px-3 py-1.5 rounded-lg bg-surface-container-high text-xs font-semibold cursor-pointer"
+        >
+          Отмена
+        </button>
+        <button
+          type="submit"
+          class="px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold cursor-pointer"
+        >
+          Отправить ставку
+        </button>
+      </div>
+    </form>
+  }
+</article>

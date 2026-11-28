@@ -202,6 +202,18 @@ export class ActorsService implements OnModuleInit {
       paradoxPhilosophy: row.paradoxPhilosophy || seed?.paradoxPhilosophy || '',
       favoriteDesire: row.favoriteDesire || seed?.favoriteDesire || '',
       affinities: Array.isArray(row.affinities) ? row.affinities : seed?.affinities || [],
+      ...(row.tower || seed?.tower ? { tower: row.tower || seed?.tower } : {}),
+      ...(row.engineeringRole || seed?.engineeringRole
+        ? { engineeringRole: row.engineeringRole || seed?.engineeringRole }
+        : {}),
+      ...(row.everydayRole || seed?.everydayRole
+        ? { everydayRole: row.everydayRole || seed?.everydayRole }
+        : {}),
+      ...(Array.isArray(row.workConditions)
+        ? { workConditions: row.workConditions }
+        : seed?.workConditions
+          ? { workConditions: seed.workConditions }
+          : {}),
       traits: {
         charisma: Number(traits.charisma ?? seed?.traits.charisma ?? 80),
         analytical: Number(traits.analytical ?? seed?.traits.analytical ?? 80),
@@ -234,10 +246,14 @@ export class ActorsService implements OnModuleInit {
       if (isLeadParam === 'false' && actor.isLead) return false;
 
       if (tower) {
-        const needles = TOWER_NEEDLES[tower] ?? [tower.toLowerCase()];
-        const haystack = `${actor.title} ${actor.categoryLabel} ${actor.affinities.join(' ')}`.toLowerCase();
-        if (!needles.some((needle) => haystack.includes(needle))) {
-          return false;
+        if (actor.tower && actor.tower.toUpperCase() === tower) {
+          // matched explicitly by canonical tower assignment
+        } else {
+          const needles = TOWER_NEEDLES[tower] ?? [tower.toLowerCase()];
+          const haystack = `${actor.title} ${actor.categoryLabel} ${actor.affinities.join(' ')}`.toLowerCase();
+          if (!needles.some((needle) => haystack.includes(needle))) {
+            return false;
+          }
         }
       }
 
@@ -251,6 +267,9 @@ export class ActorsService implements OnModuleInit {
           actor.rankLabel,
           actor.quote,
           actor.favoriteDesire,
+          actor.engineeringRole ?? '',
+          actor.everydayRole ?? '',
+          ...(actor.workConditions ?? []),
           ...actor.affinities,
         ]
           .join(' ')

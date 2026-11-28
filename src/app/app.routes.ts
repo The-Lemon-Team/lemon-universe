@@ -40,6 +40,14 @@ export const routes: Routes = [
     redirectTo: 'timelines',
   },
   {
+    path: 'proposals',
+    loadComponent: () =>
+      import('./proposals/proposals-workspace.component').then(
+        (m) => m.ProposalsWorkspaceComponent,
+      ),
+    title: 'Биржа Предложений (Proposals) | Lemon Universe',
+  },
+  {
     path: 'chronicle',
     redirectTo: 'party/chronicle',
   },
