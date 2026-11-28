@@ -838,6 +838,81 @@ export const ACTOR_AVATARS_PART_2: Record<string, string> = {
     <circle cx="60.6" cy="50.4" r="1" fill="#ffffff" />
     <path d="M44 62 Q50 66.5 57 61" fill="none" stroke="#9f1239" stroke-width="2.1" stroke-linecap="round" />
   `,
+
+  // 34. ПОСЕЙДОН (Poseidon: повелитель океанов и Башни Воды, золотой трезубец, морская корона, лазурная борода)
+  poseidon: `
+    <rect width="100" height="100" rx="22" fill="#082f49" />
+    <circle cx="50" cy="52" r="41" fill="#0284c7" opacity="0.22" />
+    <path d="M8 76 Q28 66 50 76 T92 76" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0.45" />
+    <path d="M10 85 Q30 77 50 85 T90 85" fill="none" stroke="#22d3ee" stroke-width="1.8" opacity="0.4" />
+    <!-- Золотой трезубец Посейдона -->
+    <line x1="84" y1="22" x2="84" y2="96" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round" />
+    <path d="M76 20 L76 31 Q84 36 92 31 L92 20" fill="none" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+    <line x1="84" y1="14" x2="84" y2="33" stroke="#fde047" stroke-width="3" stroke-linecap="round" />
+    <polygon points="76,15 73,22 79,22" fill="#fbbf24" />
+    <polygon points="84,10 81,17 87,17" fill="#fde047" />
+    <polygon points="92,15 89,22 95,22" fill="#fbbf24" />
+    <!-- Шевелюра морской пены и лазурных волн -->
+    <circle cx="29" cy="46" r="10" fill="#7dd3fc" />
+    <circle cx="71" cy="46" r="10" fill="#7dd3fc" />
+    <circle cx="50" cy="28" r="14" fill="#bae6fd" />
+    <!-- Туника владыки морей с золотым акцентом -->
+    <path d="M16 100 C20 75, 80 75, 84 100 Z" fill="#0369a1" />
+    <path d="M28 79 L64 100" stroke="#fbbf24" stroke-width="5" stroke-linecap="round" />
+    <circle cx="34" cy="82" r="4" fill="#22d3ee" stroke="#fbbf24" stroke-width="1.5" />
+    <!-- Лицо -->
+    <rect x="31" y="32" width="38" height="40" rx="16" fill="#fed7aa" />
+    <!-- Морская золотая корона с бирюзовым кристаллом -->
+    <path d="M30 33 L35 20 L43 28 L50 17 L57 28 L65 20 L70 33 Z" fill="#fbbf24" stroke="#d97706" stroke-width="1.5" stroke-linejoin="round" />
+    <circle cx="50" cy="27" r="3" fill="#22d3ee" />
+    <!-- Густые брови и сияющие океанические глаза -->
+    <path d="M35 44 L46 46" stroke="#e0f2fe" stroke-width="3.5" stroke-linecap="round" />
+    <path d="M65 44 L54 46" stroke="#e0f2fe" stroke-width="3.5" stroke-linecap="round" />
+    <circle cx="41" cy="50" r="3.4" fill="#06b6d4" />
+    <circle cx="59" cy="50" r="3.4" fill="#06b6d4" />
+    <circle cx="42" cy="49" r="1.2" fill="#ffffff" />
+    <circle cx="60" cy="49" r="1.2" fill="#ffffff" />
+    <!-- Могучая лазурно-серебристая борода -->
+    <path d="M27 57 C24 72, 35 86, 50 86 C65 86, 76 72, 73 57 C66 62, 34 62, 27 57 Z" fill="#bae6fd" />
+    <circle cx="39" cy="74" r="8" fill="#e0f2fe" />
+    <circle cx="61" cy="74" r="8" fill="#e0f2fe" />
+    <circle cx="50" cy="78" r="9" fill="#f0f9ff" />
+    <path d="M38 60 Q50 55 62 60" fill="none" stroke="#7dd3fc" stroke-width="4.5" stroke-linecap="round" />
+    <path d="M44 64 Q50 69 56 64" fill="none" stroke="#0c4a6e" stroke-width="2.4" stroke-linecap="round" />
+  `,
+  'actor-poseidon': `
+    <rect width="100" height="100" rx="22" fill="#082f49" />
+    <circle cx="50" cy="52" r="41" fill="#0284c7" opacity="0.22" />
+    <path d="M8 76 Q28 66 50 76 T92 76" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0.45" />
+    <path d="M10 85 Q30 77 50 85 T90 85" fill="none" stroke="#22d3ee" stroke-width="1.8" opacity="0.4" />
+    <line x1="84" y1="22" x2="84" y2="96" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round" />
+    <path d="M76 20 L76 31 Q84 36 92 31 L92 20" fill="none" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+    <line x1="84" y1="14" x2="84" y2="33" stroke="#fde047" stroke-width="3" stroke-linecap="round" />
+    <polygon points="76,15 73,22 79,22" fill="#fbbf24" />
+    <polygon points="84,10 81,17 87,17" fill="#fde047" />
+    <polygon points="92,15 89,22 95,22" fill="#fbbf24" />
+    <circle cx="29" cy="46" r="10" fill="#7dd3fc" />
+    <circle cx="71" cy="46" r="10" fill="#7dd3fc" />
+    <circle cx="50" cy="28" r="14" fill="#bae6fd" />
+    <path d="M16 100 C20 75, 80 75, 84 100 Z" fill="#0369a1" />
+    <path d="M28 79 L64 100" stroke="#fbbf24" stroke-width="5" stroke-linecap="round" />
+    <circle cx="34" cy="82" r="4" fill="#22d3ee" stroke="#fbbf24" stroke-width="1.5" />
+    <rect x="31" y="32" width="38" height="40" rx="16" fill="#fed7aa" />
+    <path d="M30 33 L35 20 L43 28 L50 17 L57 28 L65 20 L70 33 Z" fill="#fbbf24" stroke="#d97706" stroke-width="1.5" stroke-linejoin="round" />
+    <circle cx="50" cy="27" r="3" fill="#22d3ee" />
+    <path d="M35 44 L46 46" stroke="#e0f2fe" stroke-width="3.5" stroke-linecap="round" />
+    <path d="M65 44 L54 46" stroke="#e0f2fe" stroke-width="3.5" stroke-linecap="round" />
+    <circle cx="41" cy="50" r="3.4" fill="#06b6d4" />
+    <circle cx="59" cy="50" r="3.4" fill="#06b6d4" />
+    <circle cx="42" cy="49" r="1.2" fill="#ffffff" />
+    <circle cx="60" cy="49" r="1.2" fill="#ffffff" />
+    <path d="M27 57 C24 72, 35 86, 50 86 C65 86, 76 72, 73 57 C66 62, 34 62, 27 57 Z" fill="#bae6fd" />
+    <circle cx="39" cy="74" r="8" fill="#e0f2fe" />
+    <circle cx="61" cy="74" r="8" fill="#e0f2fe" />
+    <circle cx="50" cy="78" r="9" fill="#f0f9ff" />
+    <path d="M38 60 Q50 55 62 60" fill="none" stroke="#7dd3fc" stroke-width="4.5" stroke-linecap="round" />
+    <path d="M44 64 Q50 69 56 64" fill="none" stroke="#0c4a6e" stroke-width="2.4" stroke-linecap="round" />
+  `,
 };
 
 export const DEFAULT_ACTOR_AVATAR_SVG = `
