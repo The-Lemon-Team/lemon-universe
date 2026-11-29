@@ -21,3 +21,7 @@ All modal dialog components must implement:
 ### Bounty Verification & Points
 All bounty tasks must follow [`.agents/rules/bounty-verification.md`](./.agents/rules/bounty-verification.md):
 - Keep tasks `IN_PROGRESS` and do **not** award `AP`/`GAP`/`FP` points until implementation is verified (tests/build + UI/stand verification or user acceptance).
+
+### Commit Granularity
+All git commits must follow [`.agents/rules/commit-granularity.md`](./.agents/rules/commit-granularity.md):
+- Split large multi-area changes into separate, focused commits by logical concern (backend/schema, MCP, UI, assets/seeds) and commit incrementally as each unit is verified.

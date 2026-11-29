@@ -30,4 +30,8 @@ All bounty tasks and economy rewards must comply with [`.agents/rules/bounty-ver
 - **No Premature Done / No Premature Points**: Never transition a bounty task to `COMPLETED` / `Done` or award `AP` / `GAP` / `FP` points before verification and acceptance are completed.
 - **Verification Gate**: Keep the task `IN_PROGRESS` with a pending verification step until tests, build, and functional/UI checks pass and are accepted.
 
+## Commit Granularity Rule
+All git commits in this repository must comply with [`.agents/rules/commit-granularity.md`](./.agents/rules/commit-granularity.md):
+- **Separate Big Commits**: Never bundle unrelated features, backend/schema changes, UI work, seeds, and binary assets into one monolithic commit.
+- **Incremental Logical Commits**: Commit each verified logical unit separately using `<type>(<scope>): <summary>`.
 
