@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ArenaActorCard } from '../core/models/flow.models';
+import { ActorTaskMatch, ArenaActorCard } from '../core/models/flow.models';
+import { ProposalHeroAppointPanelComponent } from './proposal-hero-appoint-panel.component';
 import {
   PROPOSAL_STATUS_META,
   ProposalRecord,
@@ -11,7 +12,7 @@ import {
 @Component({
   selector: 'app-proposal-card',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, ProposalHeroAppointPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './proposal-card.component.html',
 })
@@ -19,13 +20,21 @@ export class ProposalCardComponent {
   readonly proposal = input.required<ProposalRecord>();
   readonly actors = input<ArenaActorCard[]>([]);
   readonly activeActorId = input<string>('actor-berkhoven');
+  readonly recommendedMatches = input<ActorTaskMatch[]>([]);
+  readonly recommendationsLoading = input<boolean>(false);
 
   readonly inspire = output<{ proposalId: string; actorId: string }>();
   readonly submitBid = output<{ proposalId: string; bid: SubmitProposalBidInput }>();
   readonly splitByZeus = output<string>();
   readonly acceptProposal = output<string>();
+  readonly requestRecommendations = output<string>();
+  readonly appointHeroes = output<{
+    proposalId: string;
+    assignments: Array<{ actorId: string; role: string; shareBps: number; note?: string }>;
+  }>();
 
   readonly bidFormOpen = signal(false);
+  readonly appointOpen = signal(false);
   bidAmount = 150;
   bidShareBps = 2500;
   bidRole = '';
@@ -43,6 +52,21 @@ export class ProposalCardComponent {
 
   toggleBidForm(): void {
     this.bidFormOpen.update((open) => !open);
+  }
+
+  toggleAppointPanel(): void {
+    const next = !this.appointOpen();
+    this.appointOpen.set(next);
+    if (next && this.recommendedMatches().length === 0) {
+      this.requestRecommendations.emit(this.proposal().id);
+    }
+  }
+
+  handleAppointHeroes(
+    assignments: Array<{ actorId: string; role: string; shareBps: number; note?: string }>,
+  ): void {
+    this.appointHeroes.emit({ proposalId: this.proposal().id, assignments });
+    this.appointOpen.set(false);
   }
 
   handleSubmitBid(): void {

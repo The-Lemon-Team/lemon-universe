@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { ActorTaskMatch } from '../core/models/flow.models';
 import {
   CreateProposalInput,
   ProposalRecord,
@@ -83,6 +84,16 @@ export class ProposalsService {
     this.replaceProposal(updated);
     await this.refreshLeaders();
     return updated;
+  }
+
+  async recommendHeroesForProposal(proposalId: string, limit = 6): Promise<ActorTaskMatch[]> {
+    const params = new HttpParams().set('limit', String(limit));
+    return firstValueFrom(
+      this.http.get<ActorTaskMatch[]>(
+        `${this.baseUrl}/${encodeURIComponent(proposalId)}/recommended-heroes`,
+        { params },
+      ),
+    );
   }
 
   private replaceProposal(updated: ProposalRecord): void {

@@ -101,4 +101,48 @@ describe('ArenaHeroesComponent', () => {
     expect(arenaService.selectLeadActor).toHaveBeenCalledWith(mockActor.id);
     expect(router.navigate).toHaveBeenCalledWith(['/party']);
   });
+
+  it('should filter actors by skill category and skill tag search', () => {
+    const coderActor: ArenaActorCard = {
+      ...mockActor,
+      id: 'actor-coder',
+      name: 'Кодер',
+      skills: [
+        {
+          id: 'rxjs-streams',
+          name: 'RxJS Streams',
+          category: 'ENGINEERING',
+          level: 5,
+          tags: ['rxjs', 'angular'],
+          isPrimary: true,
+        },
+      ],
+    };
+    const designerActor: ArenaActorCard = {
+      ...mockActor,
+      id: 'actor-design',
+      name: 'Дизайнер',
+      skills: [
+        {
+          id: 'wet-clouds',
+          name: 'Влажные облачка',
+          category: 'DESIGN',
+          level: 5,
+          tags: ['ui', 'nature'],
+          isPrimary: true,
+        },
+      ],
+    };
+
+    component.selectedSkillCategory.set('DESIGN');
+    const designOnly = component.getFilteredActors([coderActor, designerActor]);
+    expect(designOnly.length).toBe(1);
+    expect(designOnly[0].id).toBe('actor-design');
+
+    component.selectedSkillCategory.set('ALL');
+    component.actorSearchQuery = 'rxjs';
+    const rxjsOnly = component.getFilteredActors([coderActor, designerActor]);
+    expect(rxjsOnly.length).toBe(1);
+    expect(rxjsOnly[0].id).toBe('actor-coder');
+  });
 });

@@ -74,6 +74,10 @@ export class McpService {
       postAgentSummary: (dto) =>
         this.timelinesService.postAgentSummary(dto as any, dto.agentProfileId, accessOpts),
       listActors: (query) => this.actorsService.findAll(query),
+      getActor: (actor) => this.actorsService.findOne(actor),
+      matchActorsForTask: (dto) => this.actorsService.matchForTask(dto),
+      upsertActorSkill: (actor, dto) => this.actorsService.upsertSkill(actor, dto as any),
+      deleteActorSkill: (actor, skillId) => this.actorsService.deleteSkill(actor, skillId),
       getCharacterShowcase: (actor, query) => {
         if (!this.actorsShowcaseService) {
           throw new Error('ActorsShowcaseService is unavailable.');
@@ -85,6 +89,48 @@ export class McpService {
           includeSeasons: query?.includeSeasons === 'true',
           profileId: query?.profileId,
         });
+      },
+      setCharacterAvatar: (actor, dto) => {
+        if (!this.actorsShowcaseService) {
+          throw new Error('ActorsShowcaseService is unavailable.');
+        }
+        return this.actorsShowcaseService.setCharacterAvatar(actor, dto as any);
+      },
+      deleteCharacterAvatar: (actor) => {
+        if (!this.actorsShowcaseService) {
+          throw new Error('ActorsShowcaseService is unavailable.');
+        }
+        return this.actorsShowcaseService.deleteCharacterAvatar(actor);
+      },
+      addShowcaseAsset: (actor, dto) => {
+        if (!this.actorsShowcaseService) {
+          throw new Error('ActorsShowcaseService is unavailable.');
+        }
+        return this.actorsShowcaseService.addAsset(actor, dto as any);
+      },
+      addShowcaseAssetsBatch: (actor, dto) => {
+        if (!this.actorsShowcaseService) {
+          throw new Error('ActorsShowcaseService is unavailable.');
+        }
+        return this.actorsShowcaseService.addAssetsBatch(actor, dto as any);
+      },
+      updateShowcaseAsset: (actor, assetId, dto) => {
+        if (!this.actorsShowcaseService) {
+          throw new Error('ActorsShowcaseService is unavailable.');
+        }
+        return this.actorsShowcaseService.updateAsset(actor, assetId, dto as any);
+      },
+      deleteShowcaseAsset: (actor, assetId) => {
+        if (!this.actorsShowcaseService) {
+          throw new Error('ActorsShowcaseService is unavailable.');
+        }
+        return this.actorsShowcaseService.deleteAsset(actor, assetId);
+      },
+      postCharacterView: (actor, dto, profileId) => {
+        if (!this.actorsShowcaseService) {
+          throw new Error('ActorsShowcaseService is unavailable.');
+        }
+        return this.actorsShowcaseService.createViewNote(actor, dto as any, profileId);
       },
       getActorStats: (opts) => this.timelinesService.getActorStats(opts, accessOpts),
       listProfiles: () => this.profilesService.findAll(),

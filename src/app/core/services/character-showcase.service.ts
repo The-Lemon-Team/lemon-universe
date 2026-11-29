@@ -2,14 +2,23 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { ActorSkill } from '../models/flow.models';
 import {
   CharacterShowcaseAsset,
   CharacterShowcasePayload,
   CharacterViewNote,
   CreateCharacterViewRequest,
   CreateShowcaseAssetRequest,
+  CreateShowcaseAssetsBatchResponse,
+  SetCharacterAvatarRequest,
+  SetCharacterAvatarResponse,
+  UpdateShowcaseAssetRequest,
+  UpsertActorSkillRequest,
 } from '../models/showcase.models';
+import { registerRealActorAvatar } from '../../components/neuron-arena/actor-avatar.component';
 import { ProfileService } from './profile.service';
+
+const MAX_BATCH_BASE64_BYTES = 10 * 1024 * 1024;
 
 @Injectable({ providedIn: 'root' })
 export class CharacterShowcaseService {
@@ -21,16 +30,38 @@ export class CharacterShowcaseService {
   readonly loading = signal<boolean>(false);
   readonly error = signal<string | null>(null);
   readonly submitting = signal<boolean>(false);
+  readonly deletingAssetId = signal<string | null>(null);
+  readonly updatingAssetId = signal<string | null>(null);
+  readonly uploadProgress = signal<{ done: number; total: number } | null>(null);
+  private activeRequestSeq = 0;
 
   private authHeaders(): HttpHeaders {
     const pid = this.profile.currentProfileId;
     return pid ? new HttpHeaders({ 'x-profile-id': pid }) : new HttpHeaders();
   }
 
+  clearShowcase(): void {
+    this.activeRequestSeq += 1;
+    this.showcase.set(null);
+    this.error.set(null);
+    this.loading.set(false);
+  }
+
   async loadShowcase(
     actorIdOrHandle: string,
     opts?: { includeSeasons?: boolean; vectorTag?: string },
   ): Promise<void> {
+    const cleanKey = actorIdOrHandle.trim().toLowerCase();
+    const current = this.showcase();
+    const isSameActor =
+      Boolean(current) &&
+      (current!.actor.id.toLowerCase() === cleanKey ||
+        current!.actor.handle.toLowerCase() === cleanKey);
+    if (!isSameActor) {
+      this.showcase.set(null);
+    }
+
+    const seq = ++this.activeRequestSeq;
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -44,13 +75,22 @@ export class CharacterShowcaseService {
           { params, headers: this.authHeaders() },
         ),
       );
+      if (seq !== this.activeRequestSeq) return;
+
+      if (data.actor?.avatarImageUrl) {
+        registerRealActorAvatar(data.actor.id, data.actor.avatarImageUrl);
+        registerRealActorAvatar(data.actor.avatarIcon, data.actor.avatarImageUrl);
+      }
       this.showcase.set(data);
     } catch (err) {
+      if (seq !== this.activeRequestSeq) return;
       this.error.set(
         err instanceof Error ? err.message : 'Не удалось загрузить витрину персонажа.',
       );
     } finally {
-      this.loading.set(false);
+      if (seq === this.activeRequestSeq) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -74,29 +114,105 @@ export class CharacterShowcaseService {
     }
   }
 
+  async addAssetsBatch(
+    actorIdOrHandle: string,
+    items: CreateShowcaseAssetRequest[],
+  ): Promise<CharacterShowcaseAsset[]> {
+    if (items.length === 0) return [];
+    if (items.length === 1) {
+      return [await this.addAsset(actorIdOrHandle, items[0])];
+    }
+
+    this.submitting.set(true);
+    this.uploadProgress.set({ done: 0, total: items.length });
+    const uploaded: CharacterShowcaseAsset[] = [];
+
+    try {
+      const chunks = this.chunkItemsByPayloadSize(items);
+      for (const chunk of chunks) {
+        const res = await firstValueFrom(
+          this.http.post<CreateShowcaseAssetsBatchResponse>(
+            `${this.base}/${encodeURIComponent(actorIdOrHandle)}/showcase/assets/batch`,
+            { items: chunk },
+            { headers: this.authHeaders() },
+          ),
+        );
+        uploaded.push(...(res.assets ?? []));
+        this.uploadProgress.set({ done: uploaded.length, total: items.length });
+      }
+      await this.loadShowcase(actorIdOrHandle, { includeSeasons: true });
+      return uploaded;
+    } finally {
+      this.submitting.set(false);
+      this.uploadProgress.set(null);
+    }
+  }
+
+  private chunkItemsByPayloadSize(items: CreateShowcaseAssetRequest[]): CreateShowcaseAssetRequest[][] {
+    const chunks: CreateShowcaseAssetRequest[][] = [];
+    let current: CreateShowcaseAssetRequest[] = [];
+    let currentBytes = 0;
+
+    for (const item of items) {
+      const itemBytes = item.dataBase64 ? item.dataBase64.length : 1024;
+      if (current.length > 0 && currentBytes + itemBytes > MAX_BATCH_BASE64_BYTES) {
+        chunks.push(current);
+        current = [];
+        currentBytes = 0;
+      }
+      current.push(item);
+      currentBytes += itemBytes;
+    }
+    if (current.length > 0) chunks.push(current);
+    return chunks;
+  }
+
   async toggleFeatured(
     actorIdOrHandle: string,
     asset: CharacterShowcaseAsset,
   ): Promise<void> {
     if (asset.source !== 'SHOWCASE_DB') return;
-    await firstValueFrom(
-      this.http.patch<CharacterShowcaseAsset>(
-        `${this.base}/${encodeURIComponent(actorIdOrHandle)}/showcase/assets/${encodeURIComponent(asset.id)}`,
-        { isFeatured: !asset.isFeatured },
-        { headers: this.authHeaders() },
-      ),
-    );
-    await this.loadShowcase(actorIdOrHandle);
+    await this.updateAsset(actorIdOrHandle, asset.id, { isFeatured: !asset.isFeatured });
+  }
+
+  async updateAsset(
+    actorIdOrHandle: string,
+    assetId: string,
+    payload: UpdateShowcaseAssetRequest,
+  ): Promise<CharacterShowcaseAsset> {
+    this.updatingAssetId.set(assetId);
+    this.submitting.set(true);
+    try {
+      const updated = await firstValueFrom(
+        this.http.patch<CharacterShowcaseAsset>(
+          `${this.base}/${encodeURIComponent(actorIdOrHandle)}/showcase/assets/${encodeURIComponent(assetId)}`,
+          payload,
+          { headers: this.authHeaders() },
+        ),
+      );
+      await this.loadShowcase(actorIdOrHandle);
+      return updated;
+    } finally {
+      this.updatingAssetId.set(null);
+      this.submitting.set(false);
+    }
   }
 
   async deleteAsset(actorIdOrHandle: string, assetId: string): Promise<void> {
-    await firstValueFrom(
-      this.http.delete<{ deleted: boolean }>(
-        `${this.base}/${encodeURIComponent(actorIdOrHandle)}/showcase/assets/${encodeURIComponent(assetId)}`,
-        { headers: this.authHeaders() },
-      ),
-    );
-    await this.loadShowcase(actorIdOrHandle);
+    this.deletingAssetId.set(assetId);
+    this.submitting.set(true);
+    try {
+      await firstValueFrom(
+        this.http.delete<{ deleted: boolean }>(
+          `${this.base}/${encodeURIComponent(actorIdOrHandle)}/showcase/assets/${encodeURIComponent(assetId)}`,
+          { headers: this.authHeaders() },
+        ),
+      );
+      await this.loadShowcase(actorIdOrHandle);
+    } finally {
+      this.deletingAssetId.set(null);
+      this.submitting.set(false);
+    }
   }
 
   async publishViewNote(
@@ -117,5 +233,81 @@ export class CharacterShowcaseService {
     } finally {
       this.submitting.set(false);
     }
+  }
+
+  async setAvatar(
+    actorIdOrHandle: string,
+    payload: SetCharacterAvatarRequest,
+  ): Promise<SetCharacterAvatarResponse> {
+    this.submitting.set(true);
+    this.error.set(null);
+    try {
+      const res = await firstValueFrom(
+        this.http.post<SetCharacterAvatarResponse>(
+          `${this.base}/${encodeURIComponent(actorIdOrHandle)}/avatar`,
+          payload,
+          { headers: this.authHeaders() },
+        ),
+      );
+      const current = this.showcase();
+      registerRealActorAvatar(res.actorId, res.avatarImageUrl);
+      if (current?.actor?.avatarIcon) {
+        registerRealActorAvatar(current.actor.avatarIcon, res.avatarImageUrl);
+      }
+      await this.loadShowcase(actorIdOrHandle);
+      return res;
+    } catch (err) {
+      this.error.set(
+        err instanceof Error ? err.message : 'Не удалось обновить аватар персонажа.',
+      );
+      throw err;
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  async upsertSkill(
+    actorIdOrHandle: string,
+    payload: UpsertActorSkillRequest,
+  ): Promise<ActorSkill[]> {
+    this.submitting.set(true);
+    try {
+      const res = await firstValueFrom(
+        this.http.post<{ actorId: string; skill: ActorSkill; skills: ActorSkill[] }>(
+          `${this.base}/${encodeURIComponent(actorIdOrHandle)}/skills`,
+          payload,
+          { headers: this.authHeaders() },
+        ),
+      );
+      this.patchShowcaseActorSkills(res.skills);
+      return res.skills;
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  async deleteSkill(actorIdOrHandle: string, skillId: string): Promise<ActorSkill[]> {
+    this.submitting.set(true);
+    try {
+      const res = await firstValueFrom(
+        this.http.delete<{ actorId: string; deleted: boolean; skills: ActorSkill[] }>(
+          `${this.base}/${encodeURIComponent(actorIdOrHandle)}/skills/${encodeURIComponent(skillId)}`,
+          { headers: this.authHeaders() },
+        ),
+      );
+      this.patchShowcaseActorSkills(res.skills);
+      return res.skills;
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  private patchShowcaseActorSkills(skills: ActorSkill[]): void {
+    const current = this.showcase();
+    if (!current) return;
+    this.showcase.set({
+      ...current,
+      actor: { ...current.actor, skills },
+    });
   }
 }

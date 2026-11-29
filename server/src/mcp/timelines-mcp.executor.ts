@@ -21,7 +21,18 @@ export interface TimelinesMcpBackend {
   createCrossLink(dto: Record<string, any>, profileId?: string): Promise<any>;
   postAgentSummary(dto: Record<string, any>): Promise<any>;
   listActors(query: Record<string, any>): Promise<any>;
+  getActor?(actor: string): Promise<any>;
+  matchActorsForTask?(dto: Record<string, any>): Promise<any>;
+  upsertActorSkill?(actor: string, dto: Record<string, any>): Promise<any>;
+  deleteActorSkill?(actor: string, skillId: string): Promise<any>;
   getCharacterShowcase?(actor: string, query?: Record<string, any>): Promise<any>;
+  setCharacterAvatar?(actor: string, dto: Record<string, any>): Promise<any>;
+  deleteCharacterAvatar?(actor: string): Promise<any>;
+  addShowcaseAsset?(actor: string, dto: Record<string, any>): Promise<any>;
+  addShowcaseAssetsBatch?(actor: string, dto: Record<string, any>): Promise<any>;
+  updateShowcaseAsset?(actor: string, assetId: string, dto: Record<string, any>): Promise<any>;
+  deleteShowcaseAsset?(actor: string, assetId: string): Promise<any>;
+  postCharacterView?(actor: string, dto: Record<string, any>, profileId?: string): Promise<any>;
   getActorStats(opts: { boardId?: string; profileId?: string }): Promise<any>;
   listProfiles(): Promise<any>;
   upsertProfile(dto: Record<string, any>): Promise<any>;
@@ -264,9 +275,39 @@ export async function executeTimelinesMcpTool(
       return backend.listActors({
         category: args.category,
         tower: args.tower,
+        skill: args.skill,
         search: args.search,
         isLead: args.isLead !== undefined ? String(args.isLead) : undefined,
       });
+
+    case 'match_actors_for_task': {
+      if (!backend.matchActorsForTask) {
+        throw new Error('match_actors_for_task backend is not configured.');
+      }
+      return backend.matchActorsForTask({
+        task: args.task,
+        requiredSkills: Array.isArray(args.requiredSkills) ? args.requiredSkills : undefined,
+        requiredConditions: Array.isArray(args.requiredConditions) ? args.requiredConditions : undefined,
+        tower: args.tower,
+        limit: args.limit,
+      });
+    }
+
+    case 'upsert_actor_skill': {
+      if (!backend.upsertActorSkill) {
+        throw new Error('upsert_actor_skill backend is not configured.');
+      }
+      return backend.upsertActorSkill(requireNonEmptyString(args.actor, 'actor'), {
+        id: args.id,
+        name: requireNonEmptyString(args.name, 'name'),
+        category: args.category,
+        level: args.level,
+        description: args.description,
+        tags: Array.isArray(args.tags) ? args.tags : undefined,
+        isPrimary: args.isPrimary,
+        source: args.source || 'AGENT',
+      });
+    }
 
     case 'get_character_showcase': {
       if (!backend.getCharacterShowcase) {
@@ -279,6 +320,90 @@ export async function executeTimelinesMcpTool(
         includeSeasons: args.includeSeasons ? 'true' : undefined,
         profileId: resolvedProfileId,
       });
+    }
+
+    case 'get_actor': {
+      if (!backend.getActor) {
+        throw new Error('get_actor backend is not configured.');
+      }
+      return backend.getActor(requireNonEmptyString(args.actor, 'actor'));
+    }
+
+    case 'delete_actor_skill': {
+      if (!backend.deleteActorSkill) {
+        throw new Error('delete_actor_skill backend is not configured.');
+      }
+      return backend.deleteActorSkill(
+        requireNonEmptyString(args.actor, 'actor'),
+        requireNonEmptyString(args.skillId, 'skillId'),
+      );
+    }
+
+    case 'set_character_avatar': {
+      if (!backend.setCharacterAvatar) {
+        throw new Error('set_character_avatar backend is not configured.');
+      }
+      const actor = requireNonEmptyString(args.actor, 'actor');
+      const { actor: _a, ...dto } = args;
+      return backend.setCharacterAvatar(actor, dto);
+    }
+
+    case 'delete_character_avatar': {
+      if (!backend.deleteCharacterAvatar) {
+        throw new Error('delete_character_avatar backend is not configured.');
+      }
+      return backend.deleteCharacterAvatar(requireNonEmptyString(args.actor, 'actor'));
+    }
+
+    case 'add_showcase_asset': {
+      if (!backend.addShowcaseAsset) {
+        throw new Error('add_showcase_asset backend is not configured.');
+      }
+      const actor = requireNonEmptyString(args.actor, 'actor');
+      const { actor: _a, ...dto } = args;
+      return backend.addShowcaseAsset(actor, dto);
+    }
+
+    case 'add_showcase_assets_batch': {
+      if (!backend.addShowcaseAssetsBatch) {
+        throw new Error('add_showcase_assets_batch backend is not configured.');
+      }
+      const actor = requireNonEmptyString(args.actor, 'actor');
+      if (!Array.isArray(args.items) || args.items.length === 0) {
+        throw new Error("Missing or empty required array 'items'.");
+      }
+      const { actor: _a, ...dto } = args;
+      return backend.addShowcaseAssetsBatch(actor, dto);
+    }
+
+    case 'update_showcase_asset': {
+      if (!backend.updateShowcaseAsset) {
+        throw new Error('update_showcase_asset backend is not configured.');
+      }
+      const actor = requireNonEmptyString(args.actor, 'actor');
+      const assetId = requireNonEmptyString(args.assetId, 'assetId');
+      const { actor: _a, assetId: _id, ...dto } = args;
+      return backend.updateShowcaseAsset(actor, assetId, dto);
+    }
+
+    case 'delete_showcase_asset': {
+      if (!backend.deleteShowcaseAsset) {
+        throw new Error('delete_showcase_asset backend is not configured.');
+      }
+      return backend.deleteShowcaseAsset(
+        requireNonEmptyString(args.actor, 'actor'),
+        requireNonEmptyString(args.assetId, 'assetId'),
+      );
+    }
+
+    case 'post_character_view': {
+      if (!backend.postCharacterView) {
+        throw new Error('post_character_view backend is not configured.');
+      }
+      const actor = requireNonEmptyString(args.actor, 'actor');
+      const text = requireNonEmptyString(args.text, 'text');
+      const { actor: _a, profileId: _p, ...rest } = args;
+      return backend.postCharacterView(actor, { ...rest, text }, resolvedProfileId);
     }
 
     case 'get_actor_stats':

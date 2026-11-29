@@ -1,0 +1,114 @@
+<div class="rounded-xl bg-surface-container-low border border-primary/30 p-3 flex flex-col gap-2.5">
+  <div class="flex items-center justify-between gap-2 flex-wrap">
+    <div class="flex items-center gap-1.5">
+      <span class="material-symbols-rounded text-base text-primary">hub</span>
+      <span class="text-xs font-bold text-on-surface">
+        Подбор и назначение героев по скиллам
+      </span>
+    </div>
+    <button
+      type="button"
+      (click)="closePanel.emit()"
+      class="text-[11px] font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer"
+    >
+      Закрыть ✕
+    </button>
+  </div>
+
+  @if (loading()) {
+    <div class="text-xs text-on-surface-variant py-2">Анализируем скиллы и условия героев...</div>
+  } @else if (matches().length === 0) {
+    <div class="text-xs text-on-surface-variant py-2">
+      Подходящие герои по текущим тегам не найдены.
+    </div>
+  } @else {
+    <div class="flex flex-col gap-2">
+      @for (match of matches(); track match.actor.id) {
+        @if (drafts()[match.actor.id]; as draft) {
+          <div
+            class="rounded-lg bg-surface-container-lowest border p-2.5 flex flex-col gap-2 transition-colors"
+            [class]="draft.selected ? 'border-primary/50' : 'border-outline-variant/25 opacity-85'"
+          >
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label class="inline-flex items-center gap-2 cursor-pointer min-w-0">
+                <input
+                  type="checkbox"
+                  [checked]="draft.selected"
+                  (change)="toggleSelected(match.actor.id)"
+                />
+                <span class="text-xs font-bold text-on-surface truncate">{{ match.actor.name }}</span>
+                @if (match.actor.tower) {
+                  <span class="px-1.5 py-0.2 rounded bg-surface-container-high text-[10px] font-bold text-on-surface-variant">
+                    {{ match.actor.tower }}
+                  </span>
+                }
+              </label>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold">
+                  {{ match.fitPercent }}% совпадение
+                </span>
+                <a
+                  [routerLink]="['/party/heroes', match.actor.id]"
+                  class="text-[10px] font-bold text-primary hover:underline no-underline"
+                >
+                  Портфолио →
+                </a>
+              </div>
+            </div>
+
+            @if (match.matchedSkills.length > 0) {
+              <div class="flex items-center gap-1 flex-wrap">
+                @for (skill of match.matchedSkills.slice(0, 3); track skill.id) {
+                  <span
+                    class="px-1.5 py-0.2 rounded text-[10px] font-semibold border"
+                    [class]="skillCategoryMeta[skill.category].badgeClass"
+                  >
+                    {{ skill.name }} ({{ skill.level }}/5)
+                  </span>
+                }
+              </div>
+            }
+
+            @if (draft.selected) {
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1">
+                <input
+                  type="text"
+                  [ngModel]="draft.role"
+                  (ngModelChange)="updateRole(match.actor.id, $event)"
+                  placeholder="Назначенная роль в задаче"
+                  class="sm:col-span-9 px-2.5 py-1 rounded-lg bg-surface-container-low border border-outline-variant/35 text-xs text-on-surface"
+                />
+                <div class="sm:col-span-3 flex items-center gap-1">
+                  <input
+                    type="number"
+                    [ngModel]="draft.sharePercent"
+                    (ngModelChange)="updateShare(match.actor.id, $event)"
+                    min="0"
+                    max="100"
+                    class="w-full px-2 py-1 rounded-lg bg-surface-container-low border border-outline-variant/35 text-xs text-on-surface"
+                  />
+                  <span class="text-[11px] font-bold text-on-surface-variant">%</span>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+
+    <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
+      <span class="text-[11px] text-on-surface-variant">
+        Выбрано: <strong>{{ selectedCount() }}</strong> · Сумма долей:
+        <strong [class.text-rose-500]="totalSelectedShare() > 100">{{ totalSelectedShare() }}%</strong>
+      </span>
+      <button
+        type="button"
+        [disabled]="selectedCount() === 0"
+        (click)="submitAppointment()"
+        class="px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold cursor-pointer disabled:opacity-50"
+      >
+        Назначить выбранных (В работу)
+      </button>
+    </div>
+  }
+</div>

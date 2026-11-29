@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { CharacterShowcaseAsset, ShowcaseAssetSlot } from '../../core/models/showcase.models';
+import { getShowcaseSlotLabel, SHOWCASE_SLOT_TABS } from './arena-ui.utils';
 
 @Component({
   selector: 'app-character-showcase-gallery',
@@ -13,21 +14,17 @@ export class CharacterShowcaseGalleryComponent {
   readonly folderPath = input.required<string>();
   readonly assets = input.required<CharacterShowcaseAsset[]>();
   readonly selectedVector = input<string | null>(null);
+  readonly deletingAssetId = input<string | null>(null);
 
   readonly openUpload = output<void>();
+  readonly previewAsset = output<CharacterShowcaseAsset>();
   readonly toggleFeatured = output<CharacterShowcaseAsset>();
+  readonly editAsset = output<CharacterShowcaseAsset>();
   readonly removeAsset = output<CharacterShowcaseAsset>();
+  readonly setAsAvatar = output<CharacterShowcaseAsset>();
 
   readonly activeSlot = signal<'ALL' | ShowcaseAssetSlot>('ALL');
-
-  readonly slotTabs: Array<{ id: 'ALL' | ShowcaseAssetSlot; label: string; icon: string }> = [
-    { id: 'ALL', label: 'Все ассеты', icon: 'collections' },
-    { id: 'HERO_BANNER', label: 'Баннеры', icon: 'panorama' },
-    { id: 'ATTENTION_HOOK', label: 'Внимание', icon: 'campaign' },
-    { id: 'DECISION_CARD', label: 'Для ИИ-решений', icon: 'psychology' },
-    { id: 'VECTOR_EXAMPLE', label: 'Векторы', icon: 'alt_route' },
-    { id: 'GALLERY', label: 'Галерея', icon: 'photo_library' },
-  ];
+  readonly slotTabs = SHOWCASE_SLOT_TABS;
 
   readonly heroBanner = computed(() => {
     const list = this.assets();
@@ -52,6 +49,14 @@ export class CharacterShowcaseGalleryComponent {
   });
 
   slotLabel(slot: ShowcaseAssetSlot): string {
-    return this.slotTabs.find((t) => t.id === slot)?.label ?? slot;
+    return getShowcaseSlotLabel(slot);
+  }
+
+  getSlotTabClasses(tabId: 'ALL' | ShowcaseAssetSlot): string {
+    const base =
+      'px-3 py-1.5 min-h-[32px] box-border rounded-xl border font-label-ui text-xs font-semibold leading-none transition-colors duration-150 inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40';
+    return this.activeSlot() === tabId
+      ? `${base} bg-primary text-on-primary border-primary shadow-xs`
+      : `${base} bg-surface-container-low text-on-surface-variant hover:text-on-surface border-outline-variant/30`;
   }
 }

@@ -113,3 +113,16 @@ test('ProposalsService aggregates Season leadership by inspiration and budget', 
   assert.equal(leaders[0].actorId, 'actor-yunosha');
   assert.ok(leaders[0].totalInspiration >= 18);
 });
+
+test('ProposalsService recommends heroes for a proposal based on character skills and conditions', async () => {
+  const service = createService();
+  const recommendations = await service.recommendHeroesForProposal('prop-vibe-roomer', 5);
+  assert.ok(recommendations.length > 0);
+  const topIds = recommendations.map((r) => r.actor.id);
+  assert.ok(
+    topIds.includes('actor-berkhoven') || topIds.includes('actor-alisa') || topIds.includes('actor-akin'),
+    `Expected core vibe-roomer specialists in top matches, got: ${topIds.join(', ')}`,
+  );
+  assert.ok(recommendations[0].fitPercent > 0);
+  assert.ok(Boolean(recommendations[0].suggestedRole));
+});

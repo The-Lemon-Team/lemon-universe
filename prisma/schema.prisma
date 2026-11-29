@@ -221,12 +221,14 @@ model ArenaActor {
   category          String
   categoryLabel     String   @map("category_label")
   avatarIcon        String   @map("avatar_icon")
+  avatarImageUrl    String?  @map("avatar_image_url")
   accentColor       String   @map("accent_color")
   rankLabel         String   @map("rank_label")
   quote             String
   paradoxPhilosophy String   @map("paradox_philosophy")
   favoriteDesire    String   @map("favorite_desire")
   affinities        String[] @default([])
+  skills            Json     @default("[]")
   traits            Json     @default("{}")
   sampleVoices      Json     @default("{}") @map("sample_voices")
   isLead            Boolean  @default(false) @map("is_lead")

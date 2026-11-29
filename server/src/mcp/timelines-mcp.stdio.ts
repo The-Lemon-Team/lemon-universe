@@ -244,6 +244,21 @@ export function createHttpTimelinesMcpBackend(
         requestAuth,
       }),
     listActors: (query) => callApi(`actors${buildQuery(query)}`, 'GET', { requestAuth }),
+    getActor: (actor) =>
+      callApi(`actors/${encodeURIComponent(actor)}`, 'GET', { requestAuth }),
+    matchActorsForTask: (dto) =>
+      callApi('actors/match', 'POST', { body: dto, requestAuth }),
+    upsertActorSkill: (actor, dto) =>
+      callApi(`actors/${encodeURIComponent(actor)}/skills`, 'POST', {
+        body: dto,
+        requestAuth,
+      }),
+    deleteActorSkill: (actor, skillId) =>
+      callApi(
+        `actors/${encodeURIComponent(actor)}/skills/${encodeURIComponent(skillId)}`,
+        'DELETE',
+        { requestAuth },
+      ),
     getCharacterShowcase: (actor, query = {}) => {
       const { profileId, ...rest } = query;
       return callApi(
@@ -252,6 +267,41 @@ export function createHttpTimelinesMcpBackend(
         { profileId, requestAuth },
       );
     },
+    setCharacterAvatar: (actor, dto) =>
+      callApi(`actors/${encodeURIComponent(actor)}/avatar`, 'POST', {
+        body: dto,
+        requestAuth,
+      }),
+    deleteCharacterAvatar: (actor) =>
+      callApi(`actors/${encodeURIComponent(actor)}/avatar`, 'DELETE', { requestAuth }),
+    addShowcaseAsset: (actor, dto) =>
+      callApi(`actors/${encodeURIComponent(actor)}/showcase/assets`, 'POST', {
+        body: dto,
+        requestAuth,
+      }),
+    addShowcaseAssetsBatch: (actor, dto) =>
+      callApi(`actors/${encodeURIComponent(actor)}/showcase/assets/batch`, 'POST', {
+        body: dto,
+        requestAuth,
+      }),
+    updateShowcaseAsset: (actor, assetId, dto) =>
+      callApi(
+        `actors/${encodeURIComponent(actor)}/showcase/assets/${encodeURIComponent(assetId)}`,
+        'PATCH',
+        { body: dto, requestAuth },
+      ),
+    deleteShowcaseAsset: (actor, assetId) =>
+      callApi(
+        `actors/${encodeURIComponent(actor)}/showcase/assets/${encodeURIComponent(assetId)}`,
+        'DELETE',
+        { requestAuth },
+      ),
+    postCharacterView: (actor, dto, profileId) =>
+      callApi(`actors/${encodeURIComponent(actor)}/views`, 'POST', {
+        body: dto,
+        profileId,
+        requestAuth,
+      }),
     getActorStats: ({ boardId, profileId }) =>
       callApi(`timelines/actors/stats${buildQuery({ boardId })}`, 'GET', {
         profileId,

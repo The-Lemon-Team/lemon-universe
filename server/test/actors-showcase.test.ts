@@ -192,3 +192,225 @@ test('MCP executor supports get_character_showcase and mediaAssetIds in post_not
   });
   assert.deepEqual(calls[2].payload.mediaAssetIds, ['showcase-1']);
 });
+
+test('ActorsShowcaseService.addAssetsBatch uploads multiple assets with shared defaults and preserves sortOrder', async () => {
+  const actors = new ActorsService(createOfflineDb());
+  const seasons = createFakeSeasonsBridge();
+  const showcase = new ActorsShowcaseService(createOfflineDb(), actors, seasons);
+
+  const batch = await showcase.addAssetsBatch('actor-alisa', {
+    defaultSlot: 'ATTENTION_HOOK',
+    defaultIntent: 'showcase',
+    defaultVectorTag: 'wet-clouds-ui',
+    defaultIsFeatured: true,
+    items: [
+      {
+        title: 'Кадр 1',
+        dataBase64: 'data:image/png;base64,iVBORw0KGgo=',
+        filename: 'frame-1.png',
+      },
+      {
+        title: 'Кадр 2',
+        slot: 'DECISION_CARD',
+        url: 'https://example.test/frame-2.png',
+      },
+    ],
+  });
+
+  assert.equal(batch.uploadedCount, 2);
+  assert.equal(batch.assets[0].slot, 'ATTENTION_HOOK');
+  assert.equal(batch.assets[0].vectorTag, 'wet-clouds-ui');
+  assert.equal(batch.assets[0].sortOrder, 0);
+  assert.equal(batch.assets[1].slot, 'DECISION_CARD');
+  assert.equal(batch.assets[1].sortOrder, 1);
+
+  await assert.rejects(() => showcase.addAssetsBatch('actor-alisa', { items: [] }));
+});
+
+test('ActorsShowcaseService.setCharacterAvatar supports >620KB PNG/JPG images and updates actor avatarImageUrl', async () => {
+  const actors = new ActorsService(createOfflineDb());
+  const seasons = createFakeSeasonsBridge();
+  const showcase = new ActorsShowcaseService(createOfflineDb(), actors, seasons);
+
+  // Create a 700 KB (>620 KB) PNG payload
+  const largeBuffer = Buffer.alloc(700 * 1024, 0x89);
+  const dataBase64 = `data:image/png;base64,${largeBuffer.toString('base64')}`;
+
+  const res = await showcase.setCharacterAvatar('actor-alisa', {
+    dataBase64,
+    filename: 'alisa-real-avatar.png',
+    mimeType: 'image/png',
+  });
+
+  assert.equal(res.actorId, 'actor-alisa');
+  assert.equal(res.mimeType, 'image/png');
+  assert.equal(res.sizeBytes, 700 * 1024);
+  assert.equal(res.avatarImageUrl, 'https://media.test/alisa-uploaded.png');
+
+  const updatedActor = await actors.findOne('actor-alisa');
+  assert.equal(updatedActor.avatarImageUrl, 'https://media.test/alisa-uploaded.png');
+
+  await assert.rejects(() =>
+    showcase.setCharacterAvatar('actor-alisa', {
+      dataBase64: 'data:text/plain;base64,SGVsbG8=',
+      mimeType: 'text/plain',
+    }),
+  );
+});
+
+test('ActorsShowcaseService enriches agentBrief with actor skills and MCP supports match_actors_for_task / upsert_actor_skill', async () => {
+  const actors = new ActorsService(createOfflineDb());
+  const seasons = createFakeSeasonsBridge();
+  const showcase = new ActorsShowcaseService(createOfflineDb(), actors, seasons);
+
+  const alisaShowcase = await showcase.getShowcase('actor-alisa');
+  assert.ok(Array.isArray(alisaShowcase.actor.skills) && alisaShowcase.actor.skills.length > 0);
+  assert.ok(Array.isArray(alisaShowcase.agentBrief.primarySkills) && alisaShowcase.agentBrief.primarySkills.length > 0);
+  assert.ok(alisaShowcase.agentBrief.summaryPromptHint.includes('Ключевые скиллы:'));
+
+  const mcpBackend = {
+    matchActorsForTask: (dto: any) => actors.matchForTask(dto),
+    upsertActorSkill: (actor: string, dto: any) => actors.upsertSkill(actor, dto),
+  } as any;
+
+  const upsertRes: any = await executeTimelinesMcpTool(mcpBackend, 'upsert_actor_skill', {
+    actor: 'actor-akin',
+    name: 'RxJS Signal Streams',
+    category: 'ENGINEERING',
+    level: 5,
+    tags: ['rxjs', 'signals'],
+  });
+  assert.equal(upsertRes.actorId, 'actor-akin');
+  assert.ok(upsertRes.skills.some((s: any) => s.name === 'RxJS Signal Streams'));
+
+  const matched: any[] = (await executeTimelinesMcpTool(mcpBackend, 'match_actors_for_task', {
+    task: 'Разделение реактивных потоков и слоя БД',
+    tower: 'WATER',
+    limit: 3,
+  })) as any[];
+  assert.ok(matched.length > 0);
+  assert.equal(matched[0].actor.id, 'actor-berkhoven');
+});
+
+test('ActorsShowcaseService.updateAsset updates slot, AI intent, vectorTag, and syncs tags cleanly', async () => {
+  const actors = new ActorsService(createOfflineDb());
+  const seasons = createFakeSeasonsBridge();
+  const showcase = new ActorsShowcaseService(createOfflineDb(), actors, seasons);
+
+  const created = await showcase.addAsset('actor-alisa', {
+    slot: 'GALLERY',
+    intent: 'showcase',
+    vectorTag: 'old-vector',
+    title: 'Исходное фото',
+    url: 'https://example.test/edit-me.png',
+  });
+
+  const updated = await showcase.updateAsset('actor-alisa', created.id, {
+    slot: 'DECISION_CARD',
+    intent: 'support',
+    vectorTag: 'wet-clouds-ui',
+  });
+
+  assert.equal(updated.slot, 'DECISION_CARD');
+  assert.equal(updated.intent, 'support');
+  assert.equal(updated.vectorTag, 'wet-clouds-ui');
+  assert.ok(updated.tags.includes('slot:decision_card'));
+  assert.ok(updated.tags.includes('intent:support'));
+  assert.ok(updated.tags.includes('vector:wet-clouds-ui'));
+  assert.ok(!updated.tags.includes('slot:gallery'));
+  assert.ok(!updated.tags.includes('intent:showcase'));
+  assert.ok(!updated.tags.includes('vector:old-vector'));
+});
+
+test('MCP supports character showcase avatar (set/delete), assets (add/batch/update/delete), get_actor, delete_actor_skill, and post_character_view', async () => {
+  const actors = new ActorsService(createOfflineDb());
+  const seasons = createFakeSeasonsBridge();
+  const showcase = new ActorsShowcaseService(createOfflineDb(), actors, seasons);
+
+  const backend = {
+    getActor: (actor: string) => actors.findOne(actor),
+    deleteActorSkill: (actor: string, skillId: string) => actors.deleteSkill(actor, skillId),
+    getCharacterShowcase: (actor: string, query?: any) => showcase.getShowcase(actor, query),
+    setCharacterAvatar: (actor: string, dto: any) => showcase.setCharacterAvatar(actor, dto),
+    deleteCharacterAvatar: (actor: string) => showcase.deleteCharacterAvatar(actor),
+    addShowcaseAsset: (actor: string, dto: any) => showcase.addAsset(actor, dto),
+    addShowcaseAssetsBatch: (actor: string, dto: any) => showcase.addAssetsBatch(actor, dto),
+    updateShowcaseAsset: (actor: string, assetId: string, dto: any) =>
+      showcase.updateAsset(actor, assetId, dto),
+    deleteShowcaseAsset: (actor: string, assetId: string) => showcase.deleteAsset(actor, assetId),
+    postCharacterView: (actor: string, dto: any, profileId?: string) =>
+      showcase.createViewNote(actor, dto, profileId),
+  } as any;
+
+  // 1. Add showcase asset via MCP
+  const added: any = await executeTimelinesMcpTool(backend, 'add_showcase_asset', {
+    actor: 'actor-alisa',
+    slot: 'ATTENTION_HOOK',
+    intent: 'showcase',
+    vectorTag: 'mcp-showcase',
+    title: 'MCP Banner',
+    url: 'https://example.test/mcp-banner.png',
+  });
+  assert.equal(added.title, 'MCP Banner');
+  assert.equal(added.slot, 'ATTENTION_HOOK');
+
+  // 2. Batch add showcase assets via MCP
+  const batch: any = await executeTimelinesMcpTool(backend, 'add_showcase_assets_batch', {
+    actor: 'actor-alisa',
+    defaultSlot: 'GALLERY',
+    defaultIntent: 'support',
+    items: [{ title: 'Batch One', url: 'https://example.test/b1.png' }],
+  });
+  assert.equal(batch.uploadedCount, 1);
+
+  // 3. Update showcase asset via MCP
+  const patched: any = await executeTimelinesMcpTool(backend, 'update_showcase_asset', {
+    actor: 'actor-alisa',
+    assetId: added.id,
+    slot: 'DECISION_CARD',
+    intent: 'paradox',
+    caption: 'Updated via MCP',
+  });
+  assert.equal(patched.slot, 'DECISION_CARD');
+  assert.equal(patched.intent, 'paradox');
+  assert.equal(patched.caption, 'Updated via MCP');
+
+  // 4. Set & delete character avatar via MCP
+  const setAv: any = await executeTimelinesMcpTool(backend, 'set_character_avatar', {
+    actor: 'actor-alisa',
+    showcaseAssetId: added.id,
+  });
+  assert.equal(setAv.avatarImageUrl, 'https://example.test/mcp-banner.png');
+
+  const getActorRes: any = await executeTimelinesMcpTool(backend, 'get_actor', {
+    actor: 'actor-alisa',
+  });
+  assert.equal(getActorRes.avatarImageUrl, 'https://example.test/mcp-banner.png');
+
+  const delAv: any = await executeTimelinesMcpTool(backend, 'delete_character_avatar', {
+    actor: 'actor-alisa',
+  });
+  assert.equal(delAv.deleted, true);
+  assert.equal(delAv.avatarImageUrl, null);
+
+  const afterDelActor: any = await executeTimelinesMcpTool(backend, 'get_actor', {
+    actor: 'actor-alisa',
+  });
+  assert.equal(afterDelActor.avatarImageUrl, null);
+
+  // 5. Post character view via MCP
+  const viewRes: any = await executeTimelinesMcpTool(backend, 'post_character_view', {
+    actor: 'actor-alisa',
+    text: 'Добавим MCP для витрины!',
+    vectorTag: 'mcp-showcase',
+    mediaAssetIds: [added.id],
+  });
+  assert.equal(viewRes.note.mediaAttachments.length, 1);
+
+  // 6. Delete showcase asset via MCP
+  const delAsset: any = await executeTimelinesMcpTool(backend, 'delete_showcase_asset', {
+    actor: 'actor-alisa',
+    assetId: added.id,
+  });
+  assert.equal(delAsset.deleted, true);
+});

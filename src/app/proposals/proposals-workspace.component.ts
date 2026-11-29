@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ArenaActorCard, ArenaTower } from '../core/models/flow.models';
+import { ActorTaskMatch, ArenaActorCard, ArenaTower } from '../core/models/flow.models';
+import { matchActorsLocally } from '../core/services/actor-skills.defaults';
 import { NeuronArenaService } from '../core/services/neuron-arena.service';
 import { ProposalCardComponent } from './proposal-card.component';
 import { ProposalCurrency, ProposalStatus, SubmitProposalBidInput } from './proposals.models';
@@ -23,6 +24,8 @@ export class ProposalsWorkspaceComponent implements OnInit {
   readonly selectedTower = signal<'ALL' | ArenaTower>('ALL');
   readonly selectedStatus = signal<'ALL' | ProposalStatus>('ALL');
   readonly composerOpen = signal<boolean>(false);
+  readonly recommendedByProposal = signal<Record<string, ActorTaskMatch[] | undefined>>({});
+  readonly recommendationsLoadingId = signal<string | null>(null);
   searchQuery = '';
 
   draftTitle = '';
@@ -113,6 +116,42 @@ export class ProposalsWorkspaceComponent implements OnInit {
     await this.proposalsService.resolveVerdict(proposalId, {
       status: 'ACCEPTED',
       verdictSummary: 'Вердикт совета подтверждён и принят к запуску.',
+    });
+  }
+
+  async handleRequestRecommendations(proposalId: string): Promise<void> {
+    this.recommendationsLoadingId.set(proposalId);
+    try {
+      let matches: ActorTaskMatch[];
+      try {
+        matches = await this.proposalsService.recommendHeroesForProposal(proposalId, 6);
+      } catch {
+        const proposal = this.proposalsService.proposals().find((p) => p.id === proposalId);
+        matches = proposal
+          ? matchActorsLocally(this.actors(), {
+              task: `${proposal.title} ${proposal.summary} ${proposal.projectKey ?? ''}`,
+              requiredConditions: proposal.requiredConditions,
+              tower: proposal.targetTowers[0],
+              limit: 6,
+            })
+          : [];
+      }
+      this.recommendedByProposal.update((map) => ({ ...map, [proposalId]: matches }));
+    } finally {
+      if (this.recommendationsLoadingId() === proposalId) {
+        this.recommendationsLoadingId.set(null);
+      }
+    }
+  }
+
+  async handleAppointHeroes(payload: {
+    proposalId: string;
+    assignments: Array<{ actorId: string; role: string; shareBps: number; note?: string }>;
+  }): Promise<void> {
+    await this.proposalsService.resolveVerdict(payload.proposalId, {
+      status: 'IN_PROGRESS',
+      verdictSummary: 'Герои назначены по матрице скиллов и условий работы.',
+      assignments: payload.assignments,
     });
   }
 }

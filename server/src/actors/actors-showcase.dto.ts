@@ -78,6 +78,35 @@ export class CreateShowcaseAssetDto {
   sortOrder?: number;
 }
 
+export class CreateShowcaseAssetsBatchDto {
+  @ApiProperty({ description: 'List of Showcase assets to upload or attach', type: [CreateShowcaseAssetDto] })
+  items!: CreateShowcaseAssetDto[];
+
+  @ApiPropertyOptional({
+    description: 'Default slot applied to items without explicit slot',
+    enum: ['HERO_BANNER', 'ATTENTION_HOOK', 'VECTOR_EXAMPLE', 'DECISION_CARD', 'GALLERY'],
+  })
+  defaultSlot?: ShowcaseAssetSlot;
+
+  @ApiPropertyOptional({
+    description: 'Default intent applied to items without explicit intent',
+    enum: ['showcase', 'support', 'counter', 'paradox', 'summary'],
+  })
+  defaultIntent?: ShowcaseAssetIntent;
+
+  @ApiPropertyOptional({ description: 'Default vectorTag applied to items without explicit vectorTag' })
+  defaultVectorTag?: string;
+
+  @ApiPropertyOptional({ description: 'Default caption applied to items without explicit caption' })
+  defaultCaption?: string;
+
+  @ApiPropertyOptional({ description: 'Default visibility applied to items without explicit visibility', enum: ['PUBLIC', 'PRIVATE'] })
+  defaultVisibility?: 'PUBLIC' | 'PRIVATE';
+
+  @ApiPropertyOptional({ description: 'Default featured flag applied to items without explicit isFeatured' })
+  defaultIsFeatured?: boolean;
+}
+
 export class UpdateShowcaseAssetDto {
   @ApiPropertyOptional({
     enum: ['HERO_BANNER', 'ATTENTION_HOOK', 'VECTOR_EXAMPLE', 'DECISION_CARD', 'GALLERY'],
@@ -149,4 +178,21 @@ export class CreateCharacterViewNoteDto {
 
   @ApiPropertyOptional({ description: 'Pin note to character showcase/hero profile', default: true })
   pinToHero?: boolean;
+}
+
+export class SetCharacterAvatarDto {
+  @ApiPropertyOptional({ description: 'Direct URL or static path for character avatar (e.g. /avatars/alisa.png)' })
+  url?: string;
+
+  @ApiPropertyOptional({ description: 'Base64 PNG/JPG/WebP image data (supports >620KB, up to 15MB)' })
+  dataBase64?: string;
+
+  @ApiPropertyOptional({ description: 'Original filename', example: 'alisa-avatar.png' })
+  filename?: string;
+
+  @ApiPropertyOptional({ description: 'MIME type (image/png, image/jpeg, image/webp)', example: 'image/png' })
+  mimeType?: string;
+
+  @ApiPropertyOptional({ description: 'Promote an existing Showcase asset ID to become the character avatar' })
+  showcaseAssetId?: string;
 }

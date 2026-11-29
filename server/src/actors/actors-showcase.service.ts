@@ -16,6 +16,8 @@ import { ActorsService } from './actors.service';
 import {
   CreateCharacterViewNoteDto,
   CreateShowcaseAssetDto,
+  CreateShowcaseAssetsBatchDto,
+  SetCharacterAvatarDto,
   ShowcaseAssetIntent,
   ShowcaseAssetSlot,
   UpdateShowcaseAssetDto,
@@ -91,6 +93,8 @@ export interface CharacterShowcaseResponseDto {
     recommendedAssetIds: string[];
     exampleDecisionsCount: number;
     summaryPromptHint: string;
+    primarySkills?: Array<{ id: string; name: string; category: string; level: number }>;
+    skillTags?: string[];
   };
 }
 
@@ -149,6 +153,27 @@ const SEEDED_VIEWS_BY_ACTOR: Record<string, CharacterViewNoteDto[]> = {
       seasonsNoteId: null,
       seasonsSyncedAt: null,
       createdAt: '2026-11-29T01:45:00.000Z',
+    },
+  ],
+  'actor-ansy': [
+    {
+      id: 'seed-view-ansy-cyber-city-card',
+      boardId: 'board-tower-fire',
+      dateKey: '2026-11-29',
+      time: '20:25',
+      type: 'proposal',
+      actorId: 'actor-ansy',
+      actorName: 'Анси (Ansy)',
+      title: 'Карточка Анси: Светлый и Тёмный образы · Житель Cyber City (Эпоха Киберпанка)',
+      text: 'Утончённая миниатюрная блондинка в пиджаке, майке и тёмных джинсах с улыбкой со стрелочками, карандашом и листовкой; тёмный образ — в кепке, джоггерах и с хвостом (в духе Ким 5+). Сила Анси — сигнал присутствия (участвует или нет), а стиль киберпанка закрепляет статус адепта эпохи: жителя Cyber City. #era:cyberpunk #vector:cyber-city-resident #vector:signal-presence #character-views',
+      moodEmoji: '🍕',
+      tags: ['era:cyberpunk', 'vector:cyber-city-resident', 'vector:signal-presence', 'character-views', 'fire'],
+      mediaAttachments: [],
+      isPinnedToHero: true,
+      votesCount: 12,
+      seasonsNoteId: null,
+      seasonsSyncedAt: null,
+      createdAt: '2026-11-29T20:25:00.000Z',
     },
   ],
 };
@@ -366,8 +391,15 @@ export class ActorsShowcaseService implements OnModuleInit {
       agentBrief: {
         recommendedAssetIds,
         exampleDecisionsCount: dbViews.filter((v) => v.type === 'proposal' || v.type === 'action').length,
+        primarySkills: (actor.skills ?? [])
+          .slice()
+          .sort((a, b) => Number(Boolean(b.isPrimary)) - Number(Boolean(a.isPrimary)) || b.level - a.level)
+          .slice(0, 4)
+          .map((s) => ({ id: s.id, name: s.name, category: s.category, level: s.level })),
+        skillTags: Array.from(new Set((actor.skills ?? []).flatMap((s) => s.tags ?? []))).slice(0, 12),
         summaryPromptHint:
           `${actor.name} (${actor.tower ?? actor.category}): ${actor.paradoxPhilosophy} ` +
+          `Ключевые скиллы: ${(actor.skills ?? []).map((s) => `${s.name} [${s.level}/5]`).join(', ') || 'не указаны'}. ` +
           `Доступно ассетов витрины: ${mergedAssets.length}, заметок взглядов: ${dbViews.length}, векторов: ${developmentVectors.length}.`,
       },
     };
@@ -664,6 +696,35 @@ export class ActorsShowcaseService implements OnModuleInit {
     return record;
   }
 
+  async addAssetsBatch(
+    idOrHandle: string,
+    dto: CreateShowcaseAssetsBatchDto,
+  ): Promise<{ uploadedCount: number; assets: CharacterShowcaseAssetDto[] }> {
+    const items = Array.isArray(dto.items) ? dto.items : [];
+    if (items.length === 0) {
+      throw new BadRequestException('Список items для загрузки ассетов не может быть пустым.');
+    }
+
+    const actor = await this.actorsService.findOne(idOrHandle);
+    const assets: CharacterShowcaseAssetDto[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const merged: CreateShowcaseAssetDto = {
+        ...item,
+        slot: item.slot ?? dto.defaultSlot,
+        intent: item.intent ?? dto.defaultIntent,
+        vectorTag: item.vectorTag ?? dto.defaultVectorTag,
+        caption: item.caption ?? dto.defaultCaption,
+        visibility: item.visibility ?? dto.defaultVisibility,
+        isFeatured: item.isFeatured ?? dto.defaultIsFeatured,
+        sortOrder: item.sortOrder ?? i,
+      };
+      assets.push(await this.addAsset(actor.id, merged));
+    }
+
+    return { uploadedCount: assets.length, assets };
+  }
+
   async updateAsset(
     idOrHandle: string,
     assetRecordId: string,
@@ -676,15 +737,33 @@ export class ActorsShowcaseService implements OnModuleInit {
       throw new NotFoundException(`Ассет витрины '${assetRecordId}' для персонажа '${actor.id}' не найден.`);
     }
 
+    const nextSlot = dto.slot !== undefined ? this.normalizeSlot(dto.slot) : current.slot;
+    const nextIntent = dto.intent !== undefined ? this.normalizeIntent(dto.intent) : current.intent;
+    const nextVectorTag =
+      dto.vectorTag !== undefined ? this.normalizeVectorTag(dto.vectorTag) : current.vectorTag;
+
+    const preservedTags = (current.tags || []).filter(
+      (t) => !t.startsWith('slot:') && !t.startsWith('intent:') && !t.startsWith('vector:'),
+    );
+    const nextTags = Array.from(
+      new Set([
+        ...preservedTags,
+        `slot:${nextSlot.toLowerCase()}`,
+        `intent:${nextIntent}`,
+        ...(nextVectorTag ? [`vector:${nextVectorTag}`] : []),
+      ]),
+    );
+
     const updated: CharacterShowcaseAssetDto = {
       ...current,
-      slot: dto.slot !== undefined ? this.normalizeSlot(dto.slot) : current.slot,
-      intent: dto.intent !== undefined ? this.normalizeIntent(dto.intent) : current.intent,
-      vectorTag: dto.vectorTag !== undefined ? this.normalizeVectorTag(dto.vectorTag) : current.vectorTag,
+      slot: nextSlot,
+      intent: nextIntent,
+      vectorTag: nextVectorTag,
       title: dto.title !== undefined ? dto.title : current.title,
       caption: dto.caption !== undefined ? dto.caption : current.caption,
       isFeatured: dto.isFeatured !== undefined ? Boolean(dto.isFeatured) : current.isFeatured,
       sortOrder: dto.sortOrder !== undefined ? Number(dto.sortOrder) : current.sortOrder,
+      tags: nextTags,
     };
 
     try {
@@ -698,7 +777,8 @@ export class ActorsShowcaseService implements OnModuleInit {
               title = $6,
               caption = $7,
               is_featured = $8,
-              sort_order = $9
+              sort_order = $9,
+              tags = $10
           WHERE id = $1 AND actor_id = $2
         `,
         [
@@ -711,6 +791,7 @@ export class ActorsShowcaseService implements OnModuleInit {
           updated.caption,
           updated.isFeatured,
           updated.sortOrder,
+          updated.tags,
         ],
       );
     } catch {
@@ -965,5 +1046,91 @@ export class ActorsShowcaseService implements OnModuleInit {
     }
 
     return { note, seasonsSync };
+  }
+
+  /** Sets a real PNG/JPG/WebP avatar image (supporting >620KB, up to 15MB) for a character. */
+  async setCharacterAvatar(
+    idOrHandle: string,
+    dto: SetCharacterAvatarDto,
+  ): Promise<{
+    actorId: string;
+    avatarImageUrl: string;
+    mimeType?: string;
+    sizeBytes?: number;
+  }> {
+    const actor = await this.actorsService.findOne(idOrHandle);
+    const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
+    const maxBinaryBytes = 15 * 1024 * 1024; // 15 MB
+
+    let avatarImageUrl = dto.url?.trim() || '';
+    let mimeType = dto.mimeType?.trim().toLowerCase() || undefined;
+    let sizeBytes: number | undefined;
+
+    if (dto.dataBase64?.trim()) {
+      const dataUrlMatch = dto.dataBase64.match(/^data:([^;]+);base64,/i);
+      const resolvedMime = (dataUrlMatch?.[1] || mimeType || 'image/png').toLowerCase();
+      if (!allowedMimes.has(resolvedMime)) {
+        throw new BadRequestException('Поддерживаются только PNG, JPG или WebP изображения для аватара.');
+      }
+      const cleanBase64 = dto.dataBase64.replace(/^data:[^;]+;base64,/, '');
+      const buffer = Buffer.from(cleanBase64, 'base64');
+      if (buffer.byteLength === 0) {
+        throw new BadRequestException('Файл изображения пуст.');
+      }
+      if (buffer.byteLength > maxBinaryBytes) {
+        throw new BadRequestException('Размер изображения аватара превышает лимит 15 МБ.');
+      }
+
+      const ext = resolvedMime === 'image/png' ? 'png' : resolvedMime === 'image/webp' ? 'webp' : 'jpg';
+      const uploadRes = await this.seasonsBridge.uploadMediaAttachment({
+        filename: dto.filename?.trim() || `${actor.id}-avatar.${ext}`,
+        mimeType: resolvedMime,
+        dataBase64: dto.dataBase64,
+        caption: `${actor.name} · Real Avatar`,
+        boardPrivacy: 'PUBLIC',
+        folderPath: `universe/characters/${actor.id}/avatar`,
+        tags: [`character:${actor.id}`, 'real-avatar', 'showcase'],
+      });
+      avatarImageUrl = uploadRes.attachment.url;
+      mimeType = resolvedMime;
+      sizeBytes = buffer.byteLength;
+    } else if (dto.showcaseAssetId?.trim()) {
+      const targetId = dto.showcaseAssetId.trim();
+      const assets = await this.listStoredAssets(actor.id);
+      const found = assets.find((a) => a.id === targetId || a.mediaAssetId === targetId);
+      if (!found) {
+        throw new NotFoundException(`Ассет витрины '${targetId}' не найден для персонажа '${actor.id}'.`);
+      }
+      avatarImageUrl = found.url;
+      mimeType = found.mimeType ?? undefined;
+    }
+
+    if (!avatarImageUrl) {
+      throw new BadRequestException('Передайте dataBase64 (PNG/JPG), url или showcaseAssetId.');
+    }
+
+    await this.actorsService.setAvatarImageUrl(actor.id, avatarImageUrl);
+
+    return {
+      actorId: actor.id,
+      avatarImageUrl,
+      ...(mimeType ? { mimeType } : {}),
+      ...(sizeBytes !== undefined ? { sizeBytes } : {}),
+    };
+  }
+
+  /** Clears a character's custom PNG/JPG/WebP avatar image (falls back to vector SVG icon). */
+  async deleteCharacterAvatar(idOrHandle: string): Promise<{
+    actorId: string;
+    avatarImageUrl: null;
+    deleted: boolean;
+  }> {
+    const actor = await this.actorsService.findOne(idOrHandle);
+    await this.actorsService.setAvatarImageUrl(actor.id, null);
+    return {
+      actorId: actor.id,
+      avatarImageUrl: null,
+      deleted: true,
+    };
   }
 }

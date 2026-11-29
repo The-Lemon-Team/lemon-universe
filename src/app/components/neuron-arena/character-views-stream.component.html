@@ -41,12 +41,7 @@
       <button
         type="button"
         (click)="toggleVector(vec.tag)"
-        class="px-2.5 py-1 rounded-full font-label-code-sm text-[11px] font-semibold transition-all inline-flex items-center gap-1"
-        [class]="
-          selectedVector() === vec.tag
-            ? 'bg-primary text-on-primary shadow-xs'
-            : 'bg-surface-container-low text-on-surface hover:bg-surface-container-high border border-outline-variant/30'
-        "
+        [class]="getVectorChipClasses(vec.tag)"
       >
         <span>#{{ vec.label }}</span>
         @if (vec.notesCount + vec.assetsCount > 0) {

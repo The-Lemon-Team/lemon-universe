@@ -28,11 +28,16 @@
   </div>
 
   @if (heroBanner(); as banner) {
-    <div class="relative rounded-2xl overflow-hidden border border-outline-variant/30 bg-surface-container-low max-h-56">
+    <button
+      type="button"
+      (click)="previewAsset.emit(banner)"
+      class="group relative w-full text-left rounded-2xl overflow-hidden border border-outline-variant/30 bg-surface-container-low max-h-56 cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+      title="Открыть карточку ассета"
+    >
       <img
         [src]="banner.url"
         [alt]="banner.title || actorName()"
-        class="w-full h-48 object-cover"
+        class="w-full h-48 object-cover transition-transform duration-300 group-hover:scale-[1.015]"
       />
       <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-3 text-white flex items-end justify-between gap-2">
         <div>
@@ -48,7 +53,7 @@
           Использован ИИ: {{ banner.usageCount }}×
         </span>
       </div>
-    </div>
+    </button>
   }
 
   <div class="flex items-center gap-1.5 flex-wrap">
@@ -56,14 +61,9 @@
       <button
         type="button"
         (click)="activeSlot.set(tab.id)"
-        class="px-2.5 py-1.5 rounded-xl font-label-ui text-xs font-semibold transition-all inline-flex items-center gap-1"
-        [class]="
-          activeSlot() === tab.id
-            ? 'bg-primary text-on-primary shadow-xs'
-            : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface border border-outline-variant/30'
-        "
+        [class]="getSlotTabClasses(tab.id)"
       >
-        <span class="material-symbols-rounded text-sm">{{ tab.icon }}</span>
+        <span class="material-symbols-rounded text-sm leading-none">{{ tab.icon }}</span>
         <span>{{ tab.label }}</span>
       </button>
     }
@@ -82,12 +82,25 @@
   } @else {
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
       @for (asset of filteredAssets(); track asset.id) {
-        <article class="rounded-2xl border border-outline-variant/30 bg-surface-container-low overflow-hidden flex flex-col">
-          <div class="relative aspect-video bg-surface-container-high overflow-hidden">
+        <article class="relative rounded-2xl border border-outline-variant/30 bg-surface-container-low overflow-hidden flex flex-col">
+          @if (deletingAssetId() === asset.id) {
+            <div class="absolute inset-0 z-10 bg-surface-container-lowest/80 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-xs font-label-ui font-bold text-rose-600">
+              <span class="material-symbols-rounded text-2xl animate-spin">progress_activity</span>
+              <span>Удаление...</span>
+            </div>
+          }
+          <button
+            type="button"
+            (click)="previewAsset.emit(asset)"
+            data-testid="asset-image-preview-trigger"
+            [attr.aria-label]="'Открыть превью ассета ' + (asset.title || asset.filename || actorName())"
+            title="Открыть полное превью и инструменты карточки"
+            class="group relative aspect-video w-full p-0 border-0 bg-surface-container-high overflow-hidden cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 block"
+          >
             <img
               [src]="asset.thumbnailUrl || asset.url"
               [alt]="asset.title || actorName()"
-              class="w-full h-full object-cover"
+              class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
               loading="lazy"
             />
             <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-label-code-sm font-bold bg-black/65 text-white">
@@ -98,7 +111,10 @@
                 ★ В топе
               </span>
             }
-          </div>
+            <span class="pointer-events-none absolute bottom-2 right-2 w-7 h-7 rounded-lg bg-black/65 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+              <span class="material-symbols-rounded text-base">open_in_full</span>
+            </span>
+          </button>
 
           <div class="p-3 flex-1 flex flex-col justify-between gap-2">
             <div>
@@ -126,7 +142,7 @@
             </div>
 
             @if (asset.source === 'SHOWCASE_DB') {
-              <div class="flex items-center justify-between pt-2 border-t border-outline-variant/20 text-xs">
+              <div class="flex items-center justify-between gap-1 pt-2 border-t border-outline-variant/20 text-xs flex-wrap">
                 <button
                   type="button"
                   (click)="toggleFeatured.emit(asset)"
@@ -139,8 +155,27 @@
                 </button>
                 <button
                   type="button"
+                  (click)="setAsAvatar.emit(asset)"
+                  class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-label-ui text-[11px] font-semibold"
+                  title="Установить как реальный аватар персонажа"
+                >
+                  <span class="material-symbols-rounded text-sm">account_circle</span>
+                  <span>На аватар</span>
+                </button>
+                <button
+                  type="button"
+                  (click)="editAsset.emit(asset)"
+                  class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-container-lowest hover:bg-surface-container-high text-on-surface font-label-ui text-[11px] font-semibold"
+                  title="Изменить категорию (слот) и намерение для ИИ"
+                >
+                  <span class="material-symbols-rounded text-sm text-primary">tune</span>
+                  <span>Слот / ИИ</span>
+                </button>
+                <button
+                  type="button"
                   (click)="removeAsset.emit(asset)"
-                  class="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-rose-500/10 text-rose-600 font-label-ui text-[11px] font-semibold"
+                  [disabled]="deletingAssetId() === asset.id"
+                  class="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-rose-500/10 text-rose-600 font-label-ui text-[11px] font-semibold ml-auto disabled:opacity-40"
                   title="Удалить ассет из витрины"
                 >
                   <span class="material-symbols-rounded text-sm">delete</span>

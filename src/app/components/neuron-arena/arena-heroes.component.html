@@ -289,10 +289,21 @@
               <input
                 type="text"
                 [(ngModel)]="actorSearchQuery"
-                placeholder="Поиск по имени, цитате, тегам..."
+                placeholder="Поиск по имени, скиллу, тегам..."
                 class="pl-8 pr-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface w-64 focus:outline-hidden focus:border-primary"
               />
             </div>
+
+            <select
+              [ngModel]="selectedSkillCategory()"
+              (ngModelChange)="selectedSkillCategory.set($event)"
+              class="px-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-label-ui"
+              title="Фильтр по категории скиллов"
+            >
+              @for (sc of skillCategoryFilters; track sc.id) {
+                <option [value]="sc.id">{{ sc.label }}</option>
+              }
+            </select>
 
             <select
               [ngModel]="sortOption()"
@@ -419,6 +430,22 @@
                   </div>
                 </div>
               </div>
+
+              <!-- SKILLS PORTFOLIO PREVIEW -->
+              @if ((actor.skills ?? []).length > 0) {
+                <div class="flex flex-wrap gap-1 pt-0.5">
+                  @for (skill of (actor.skills ?? []).slice(0, 3); track skill.id) {
+                    <span
+                      class="inline-flex items-center gap-1 font-label-code-sm text-[10px] px-1.5 py-0.5 rounded-md border"
+                      [class]="skillCategoryMeta[skill.category].badgeClass"
+                      [title]="skill.description || skill.name"
+                    >
+                      <span class="truncate max-w-36">{{ skill.name }}</span>
+                      <strong>{{ skill.level }}/5</strong>
+                    </span>
+                  }
+                </div>
+              }
 
               <!-- TAGS & VOICES -->
               <div class="flex items-center justify-between gap-2 pt-1">

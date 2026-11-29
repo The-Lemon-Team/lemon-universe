@@ -3,7 +3,10 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  ActorSkill,
+  ActorTaskMatch,
   ArenaActorCard,
+  ArenaTower,
   BoardMemberRole,
   BoardPrivacy,
   CloudDayNote,
@@ -45,17 +48,53 @@ export class ApiService {
     return this.http.get<Profile[]>(`${this.base}/profiles`);
   }
 
-  getActors(opts?: { category?: string; search?: string; tower?: string; isLead?: boolean }): Observable<ArenaActorCard[]> {
+  getActors(opts?: {
+    category?: string;
+    search?: string;
+    tower?: string;
+    isLead?: boolean;
+    skill?: string;
+  }): Observable<ArenaActorCard[]> {
     let params = new HttpParams();
     if (opts?.category) params = params.set('category', opts.category);
     if (opts?.search) params = params.set('search', opts.search);
     if (opts?.tower) params = params.set('tower', opts.tower);
     if (opts?.isLead !== undefined) params = params.set('isLead', String(opts.isLead));
+    if (opts?.skill) params = params.set('skill', opts.skill);
     return this.http.get<ArenaActorCard[]>(`${this.base}/actors`, { params });
   }
 
   getActorById(idOrHandle: string): Observable<ArenaActorCard> {
     return this.http.get<ArenaActorCard>(`${this.base}/actors/${encodeURIComponent(idOrHandle)}`);
+  }
+
+  matchActorsForTask(payload: {
+    task?: string;
+    requiredSkills?: string[];
+    requiredConditions?: string[];
+    tower?: ArenaTower;
+    limit?: number;
+  }): Observable<ActorTaskMatch[]> {
+    return this.http.post<ActorTaskMatch[]>(`${this.base}/actors/match`, payload);
+  }
+
+  upsertActorSkill(
+    idOrHandle: string,
+    payload: Partial<ActorSkill> & { name: string },
+  ): Observable<{ actorId: string; skill: ActorSkill; skills: ActorSkill[] }> {
+    return this.http.post<{ actorId: string; skill: ActorSkill; skills: ActorSkill[] }>(
+      `${this.base}/actors/${encodeURIComponent(idOrHandle)}/skills`,
+      payload,
+    );
+  }
+
+  deleteActorSkill(
+    idOrHandle: string,
+    skillId: string,
+  ): Observable<{ actorId: string; deleted: boolean; skills: ActorSkill[] }> {
+    return this.http.delete<{ actorId: string; deleted: boolean; skills: ActorSkill[] }>(
+      `${this.base}/actors/${encodeURIComponent(idOrHandle)}/skills/${encodeURIComponent(skillId)}`,
+    );
   }
 
   registerProfile(dto: {

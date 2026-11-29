@@ -14,6 +14,7 @@ import {
   shareReplay,
 } from 'rxjs';
 import {
+  ActorSkill,
   ArenaAccentColor,
   ArenaActorCard,
   ArenaActorCategory,
@@ -76,6 +77,7 @@ import {
 import { cancelVoicePlayback, startVoicePlayback } from './neuron-arena.voice-player';
 import { ProfileService } from './profile.service';
 import { SeasonsTimelineBridgeService } from './seasons-timeline-bridge.service';
+import { registerRealActorAvatar } from '../../components/neuron-arena/actor-avatar.component';
 import { detectMentionedActors } from '../../components/neuron-arena/arena-ui.utils';
 
 const STORAGE_NOTES_KEY = 'lemon-universe:cloud-notes-v8';
@@ -316,6 +318,15 @@ export class NeuronArenaService {
   constructor() {
     this.loadPrivateNotesIfPresent();
     this.hydrateTimelinesFromBackend();
+    this.hydrateActorsFromBackend();
+    this.actors$.subscribe((actors) => {
+      for (const actor of actors) {
+        if (actor.avatarImageUrl) {
+          registerRealActorAvatar(actor.id, actor.avatarImageUrl);
+          registerRealActorAvatar(actor.avatarIcon, actor.avatarImageUrl);
+        }
+      }
+    });
     this.profileService.activeProfileId$
       .pipe(distinctUntilChanged())
       .subscribe((profileId) => {
@@ -339,6 +350,40 @@ export class NeuronArenaService {
 
   getActors(): ArenaActorCard[] {
     return this.stateSubject.value.actors;
+  }
+
+  updateActorSkills(actorId: string, skills: ActorSkill[]): void {
+    const state = this.stateSubject.value;
+    if (!state.actors.some((a) => a.id === actorId)) return;
+    const nextActors = state.actors.map((a) => (a.id === actorId ? { ...a, skills } : a));
+    this.commitState({ ...state, actors: nextActors }, false);
+  }
+
+  private hydrateActorsFromBackend(): void {
+    this.api
+      .getActors()
+      .pipe(catchError(() => of([] as ArenaActorCard[])))
+      .subscribe((remoteActors) => {
+        if (!remoteActors || remoteActors.length === 0) return;
+        const remoteById = new Map(remoteActors.map((a) => [a.id, a]));
+        const state = this.stateSubject.value;
+        const existingIds = new Set(state.actors.map((a) => a.id));
+        const mergedActors = state.actors.map((local) => {
+          const remote = remoteById.get(local.id);
+          if (!remote) return local;
+          return {
+            ...local,
+            ...(remote.avatarImageUrl ? { avatarImageUrl: remote.avatarImageUrl } : {}),
+            ...(remote.tower ? { tower: remote.tower } : {}),
+            ...(remote.engineeringRole ? { engineeringRole: remote.engineeringRole } : {}),
+            ...(remote.everydayRole ? { everydayRole: remote.everydayRole } : {}),
+            ...(remote.workConditions ? { workConditions: remote.workConditions } : {}),
+            ...(Array.isArray(remote.skills) && remote.skills.length > 0 ? { skills: remote.skills } : {}),
+          };
+        });
+        const newActors = remoteActors.filter((r) => !existingIds.has(r.id));
+        this.commitState({ ...state, actors: [...mergedActors, ...newActors] }, false);
+      });
   }
 
   inspectDesireCard(cardId: string): void {

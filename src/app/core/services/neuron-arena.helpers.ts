@@ -10,6 +10,7 @@ import {
   CombineTimeField,
   NeuralTrainingSample,
 } from '../models/flow.models';
+import { enrichActorsWithDefaultSkills } from './actor-skills.defaults';
 
 export interface ArenaStateStore {
   actors: ArenaActorCard[];
@@ -27,7 +28,7 @@ export interface ArenaStateStore {
 
 export function createEmptyArenaStore(): ArenaStateStore {
   return {
-    actors: [
+    actors: enrichActorsWithDefaultSkills([
       {
         id: 'actor-alexey',
         handle: 'alexey_bathrobe',
@@ -373,11 +374,16 @@ export function createEmptyArenaStore(): ArenaStateStore {
         quote: 'Вашей архитектуре не хватает главного элемента! Добавим влажных облачков, гор, лесов, прогулки и уюта приятного вечера.',
         paradoxPhilosophy: 'Соединение космических парадоксов с живой эстетикой природы, постельных игрушек, тёплого вечера и свежих прогулочных фото.',
         favoriteDesire: 'Прогулка с фото на природе, влажные облачка и уютный вечер среди гор и лесов',
-        affinities: ['экология', 'диван', 'компьютеры', 'квант', 'синергия', 'земля', 'башня земли', 'дизайн', 'природа', 'влажные облачка', 'космос'],
+        affinities: ['экология', 'диван', 'компьютеры', 'квант', 'синергия', 'земля', 'башня земли', 'дизайн', 'природа', 'влажные облачка', 'космос', 'наблюдательность', 'оценка поведения', 'потерянные вселенные', 'инициативы'],
         tower: 'EARTH',
-        engineeringRole: 'UI/UX Aesthetics Lead, Wet-Cloud Designer & Acceptance Partner',
-        everydayRole: 'Любитель постельных игрушек, прогулок с фото, сочных пейзажей (горы, леса, поля) и уютных вечеров',
-        workConditions: ['приёмка задач от Старлидера', 'присутствие главного элемента и живой эстетики'],
+        engineeringRole: 'UI/UX Aesthetics Lead, Wet-Cloud Designer, Acceptance Partner & Lost-Universes Observer',
+        everydayRole: 'Любитель постельных игрушек, прогулок с фото, сочных пейзажей (горы, леса, поля), уютных вечеров и хранительница вектора «мы это когда-то планировали»',
+        workConditions: [
+          'приёмка задач от Старлидера',
+          'присутствие главного элемента и живой эстетики',
+          'оценка поведения: наблюдательность (поощряется эмитентами)',
+          'перспективная роль: наблюдение за «потерянными вселенными» (забытые и нераспакованные инициативы)',
+        ],
         traits: { charisma: 89, analytical: 99, rebelVersus: 65 },
         voicePitch: 1.1,
         voiceRate: 1.05,
@@ -583,26 +589,26 @@ export function createEmptyArenaStore(): ArenaStateStore {
         handle: 'ansy_biz',
         flowId: 'flow-actor-ansy',
         name: 'Анси (Ansy)',
-        title: 'Мастер Промо, Бизнес-вуман & Хранительница Уюта · Башня Огня (FIRE)',
+        title: 'Менеджер Связей, Завсегдатай Киберпанка & Житель Cyber City · Башня Огня (FIRE)',
         avatarIcon: 'ansy',
         accentColor: 'amber',
         category: 'HUMAN',
-        categoryLabel: 'Огонь (FIRE) · Промо, Продвижение & Уют',
-        rankLabel: 'Промо-Лидер Огня',
-        quote: 'Хороший продукт нужно красиво раскрутить! Заварю чай, раздам конфетки и запущу промо, о котором узнает вся вселенная.',
-        paradoxPhilosophy: 'Промо-энергия и тёплый командный уют разжигают внутренний огонь и выводят проекты команды на орбиту.',
-        favoriteDesire: 'Раскрутить новый проект в Seasons и угостить команду конфетками',
-        affinities: ['огонь', 'башня огня', 'промо', 'продвижение', 'маркетинг', 'бизнес', 'менеджмент', 'конфетки', 'уют', 'команда', 'lemon-space', 'карточки'],
+        categoryLabel: 'Огонь (FIRE) · Cyber City · Менеджмент, Промо & Уют',
+        rankLabel: 'Житель Cyber City',
+        quote: 'Я могу включиться в задачу, а могу остаться в стороне — и само моё участие уже сигнал для всей команды. Заглянем на пиццу с пивом и соберём связи!',
+        paradoxPhilosophy: 'Искусство связей, карандаш с листовкой и мягкий уют: её светлый образ — утончённая блондинка в пиджаке с улыбкой со стрелочками, а тёмный двойник в кепке, джоггерах и с хвостом (в духе Ким 5+) действует стремительно. Адепт эпохи киберпанка.',
+        favoriteDesire: 'Уютный вечер с пиццей и пивом, свежие связи и арты для vibe-roomer в Cyber City',
+        affinities: ['огонь', 'башня огня', 'промо', 'продвижение', 'маркетинг', 'бизнес', 'менеджмент', 'связи', 'пицца', 'пиво', 'уют', 'киберпанк', 'cyber city', 'адепт эпохи', 'карточки', 'vibe-roomer'],
         tower: 'FIRE',
-        engineeringRole: 'Product Marketing, Growth & Promo Campaign Orchestrator',
-        everydayRole: 'Бизнес-вуман, менеджер уюта и главный специалист по промо и раскрутке проектов',
-        traits: { charisma: 98, analytical: 91, rebelVersus: 60 },
+        engineeringRole: 'Connections Manager, Signal-Presence Strategist & Visual Cards Producer (Cyber City Era)',
+        everydayRole: 'Утончённая миниатюрная блондинка в пиджаке, майке и тёмных джинсах с карандашом и листовкой (тёмный образ — в кепке, джоггерах и с хвостом); любит уют, пиццу и пиво',
+        traits: { charisma: 98, analytical: 91, rebelVersus: 68 },
         voicePitch: 1.12,
         voiceRate: 1.02,
         sampleVoices: {
-          support: 'Отличный релиз! Беру на себя промо-кампанию, упакую анонс в Seasons и раздам конфетки команде!',
-          counter: 'Стоп, перед запуском промо давайте наведём уют в карточках и проверим, что витрина сияет!',
-          paradox: 'Немного сладостей, чёткое промо и тёплая атмосфера — секретное топливо Башни Огня!',
+          support: 'Я в деле — держите листовку и карандаш, связи уже налажены! После релиза собираемся в уютном месте на пиццу и пиво.',
+          counter: 'Мой отказ от участия — тоже сигнал: проверьте, всё ли в этой затее по-настоящему нужно людям и городу.',
+          paradox: 'Даже если эпохи сменятся, кто-то останется завсегдатаем киберпанка. Между пиджаком и кепкой с джоггерами — один шаг по крышам Cyber City.',
         },
         isLead: false,
         voicesCount: 9,
@@ -690,11 +696,11 @@ export function createEmptyArenaStore(): ArenaStateStore {
         rankLabel: 'Вдохновитель',
         quote: 'Хороший вайб в посте — это не просто строчка. Это искра для проекта, который мы соберём вместе с командой!',
         paradoxPhilosophy: 'Вдохновение — реальный ресурс экономики: делая полезные задачи для других и превращая личные вайб-посты в предложения (proposals), можно воплотить мечту наружу.',
-        favoriteDesire: 'Развивать vibe-roomer и запускать проекты, заряжающие вдохновением всю команду',
-        affinities: ['воздух', 'башня воздуха', 'юноша', 'вдохновение', 'vibe-roomer', 'вайб', 'proposals', 'идеи'],
+        favoriteDesire: 'Развивать vibe-roomer и Telegram-канал https://t.me/vibe_roomer, запуская проекты и вайбы для всей команды',
+        affinities: ['воздух', 'башня воздуха', 'юноша', 'вдохновение', 'vibe-roomer', 'vibe_roomer', 'telegram', 'вайб', 'proposals', 'идеи'],
         tower: 'AIR',
         engineeringRole: 'Product Visionary & Vibe-Space Prototyper',
-        everydayRole: 'Идейный вдохновитель команды, автор вайб-постов и инициатор живых предложений',
+        everydayRole: 'Идейный вдохновитель команды, автор вайб-постов в https://t.me/vibe_roomer и инициатор живых предложений',
         traits: { charisma: 93, analytical: 87, rebelVersus: 78 },
         voicePitch: 1.04,
         voiceRate: 1.03,
@@ -706,7 +712,7 @@ export function createEmptyArenaStore(): ArenaStateStore {
         isLead: false,
         voicesCount: 6,
       },
-    ],
+    ]),
     leadActorId: 'actor-alexey',
     desireCards: [
       {

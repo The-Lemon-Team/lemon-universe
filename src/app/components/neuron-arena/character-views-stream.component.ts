@@ -52,6 +52,14 @@ export class CharacterViewsStreamComponent {
     this.selectVector.emit(this.selectedVector() === tag ? null : tag);
   }
 
+  getVectorChipClasses(tag: string): string {
+    const base =
+      'px-2.5 py-1 min-h-[26px] box-border rounded-full border font-label-code-sm text-[11px] font-semibold leading-none transition-colors duration-150 inline-flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40';
+    return this.selectedVector() === tag
+      ? `${base} bg-primary text-on-primary border-primary shadow-xs`
+      : `${base} bg-surface-container-low text-on-surface hover:bg-surface-container-high border-outline-variant/30`;
+  }
+
   submitDraft(): void {
     const text = this.draftText.trim();
     if (!text || this.submitting()) return;

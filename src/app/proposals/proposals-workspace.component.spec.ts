@@ -114,4 +114,49 @@ describe('ProposalsWorkspaceComponent', () => {
 
     expect(component.filteredProposals()[0].status).toBe('SPLIT_BY_ZEUS');
   });
+
+  it('should load skill-based hero recommendations and appoint heroes to a proposal', async () => {
+    const recPromise = component.handleRequestRecommendations('prop-vibe-roomer');
+    const recReq = httpMock.expectOne((r) =>
+      r.url.endsWith('/proposals/prop-vibe-roomer/recommended-heroes'),
+    );
+    recReq.flush([
+      {
+        actor: {
+          id: 'actor-berkhoven',
+          handle: 'berkhoven_friend',
+          name: 'Берховен',
+          title: 'Senior',
+          avatarIcon: 'berkhoven',
+          accentColor: 'indigo',
+          tower: 'WATER',
+        },
+        score: 48,
+        fitPercent: 80,
+        matchedSkills: [],
+        matchedKeywords: ['реактивный'],
+        suggestedRole: 'Разделение реактивных потоков',
+        reasons: ['Навык [5/5]: Разделение реактивных потоков'],
+      },
+    ]);
+    await recPromise;
+    expect(component.recommendedByProposal()['prop-vibe-roomer']?.length).toBe(1);
+
+    const appointPromise = component.handleAppointHeroes({
+      proposalId: 'prop-vibe-roomer',
+      assignments: [
+        { actorId: 'actor-berkhoven', role: 'Разделение реактивных потоков', shareBps: 10000 },
+      ],
+    });
+    const verdictReq = httpMock.expectOne((r) => r.url.endsWith('/proposals/prop-vibe-roomer/verdict'));
+    expect(verdictReq.request.body.status).toBe('IN_PROGRESS');
+    expect(verdictReq.request.body.assignments.length).toBe(1);
+    verdictReq.flush({ ...MOCK_PROPOSALS[0], status: 'IN_PROGRESS' });
+    await Promise.resolve();
+    const leadersRefresh = httpMock.expectOne((r) => r.url.endsWith('/proposals/seasons/leaders'));
+    leadersRefresh.flush([]);
+    await appointPromise;
+
+    expect(component.filteredProposals()[0].status).toBe('IN_PROGRESS');
+  });
 });

@@ -1,16 +1,28 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   CharacterShowcaseAsset,
   CreateCharacterViewRequest,
   CreateShowcaseAssetRequest,
+  UpdateShowcaseAssetRequest,
+  UpsertActorSkillRequest,
 } from '../../core/models/showcase.models';
 import { CharacterShowcaseService } from '../../core/services/character-showcase.service';
 import { NeuronArenaService } from '../../core/services/neuron-arena.service';
 import { ActorAvatarComponent } from './actor-avatar.component';
 import { getAccentPillClasses } from './arena-ui.utils';
+import { CharacterAssetDeleteModalComponent } from './character-asset-delete-modal.component';
+import { CharacterAssetEditModalComponent } from './character-asset-edit-modal.component';
+import { CharacterAssetPreviewModalComponent } from './character-asset-preview-modal.component';
 import { CharacterAssetUploadModalComponent } from './character-asset-upload-modal.component';
+import {
+  CharacterAvatarCropModalComponent,
+  CroppedAvatarPayload,
+} from './character-avatar-crop-modal.component';
+import { CharacterAvatarPreviewModalComponent } from './character-avatar-preview-modal.component';
 import { CharacterShowcaseGalleryComponent } from './character-showcase-gallery.component';
+import { CharacterSkillsPanelComponent } from './character-skills-panel.component';
 import { CharacterViewsStreamComponent } from './character-views-stream.component';
 
 @Component({
@@ -20,14 +32,21 @@ import { CharacterViewsStreamComponent } from './character-views-stream.componen
     RouterLink,
     ActorAvatarComponent,
     CharacterShowcaseGalleryComponent,
+    CharacterSkillsPanelComponent,
     CharacterViewsStreamComponent,
     CharacterAssetUploadModalComponent,
+    CharacterAvatarCropModalComponent,
+    CharacterAvatarPreviewModalComponent,
+    CharacterAssetDeleteModalComponent,
+    CharacterAssetEditModalComponent,
+    CharacterAssetPreviewModalComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './character-showcase-page.component.html',
 })
-export class CharacterShowcasePageComponent implements OnInit {
+export class CharacterShowcasePageComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly showcaseService = inject(CharacterShowcaseService);
   protected readonly arena = inject(NeuronArenaService);
   protected readonly getAccentPillClasses = getAccentPillClasses;
@@ -35,17 +54,57 @@ export class CharacterShowcasePageComponent implements OnInit {
   readonly actorId = signal<string>('actor-alisa');
   readonly selectedVector = signal<string | null>(null);
   readonly uploadModalOpen = signal<boolean>(false);
+  readonly cropModalOpen = signal<boolean>(false);
+  readonly cropSourceUrl = signal<string | null>(null);
+  readonly cropFilename = signal<string>('avatar.png');
+  readonly assetPendingDelete = signal<CharacterShowcaseAsset | null>(null);
+  readonly assetBeingEdited = signal<CharacterShowcaseAsset | null>(null);
+  readonly assetBeingPreviewedId = signal<string | null>(null);
+  readonly avatarPreviewOpen = signal<boolean>(false);
+
+  readonly assetBeingPreviewed = computed(() => {
+    const id = this.assetBeingPreviewedId();
+    const data = this.activeShowcase();
+    if (!id || !data) return null;
+    return data.assets.find((a) => a.id === id) ?? null;
+  });
+
+  readonly activeShowcase = computed(() => {
+    const data = this.showcaseService.showcase();
+    if (!data) return null;
+    const key = this.actorId().trim().toLowerCase();
+    if (
+      data.actor.id.toLowerCase() !== key &&
+      data.actor.handle.toLowerCase() !== key
+    ) {
+      return null;
+    }
+    return data;
+  });
 
   ngOnInit(): void {
-    this.route.paramMap.subscribe((params) => {
-      const id = params.get('actorId') || 'actor-alisa';
-      this.actorId.set(id);
-      void this.showcaseService.loadShowcase(id, { includeSeasons: true });
-    });
+    this.route.paramMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const id = params.get('actorId') || 'actor-alisa';
+        this.actorId.set(id);
+        this.selectedVector.set(null);
+        this.uploadModalOpen.set(false);
+        this.assetPendingDelete.set(null);
+        this.assetBeingEdited.set(null);
+        this.assetBeingPreviewedId.set(null);
+        this.avatarPreviewOpen.set(false);
+        this.closeCropModal();
+        void this.showcaseService.loadShowcase(id, { includeSeasons: true });
+      });
   }
 
-  async handleUploadAsset(payload: CreateShowcaseAssetRequest): Promise<void> {
-    await this.showcaseService.addAsset(this.actorId(), payload);
+  ngOnDestroy(): void {
+    this.showcaseService.clearShowcase?.();
+  }
+
+  async handleUploadAssets(payloads: CreateShowcaseAssetRequest[]): Promise<void> {
+    await this.showcaseService.addAssetsBatch(this.actorId(), payloads);
     this.uploadModalOpen.set(false);
   }
 
@@ -53,11 +112,84 @@ export class CharacterShowcasePageComponent implements OnInit {
     await this.showcaseService.toggleFeatured(this.actorId(), asset);
   }
 
-  async handleRemoveAsset(asset: CharacterShowcaseAsset): Promise<void> {
+  async handleConfirmDeleteAsset(asset: CharacterShowcaseAsset): Promise<void> {
     await this.showcaseService.deleteAsset(this.actorId(), asset.id);
+    if (this.assetBeingPreviewedId() === asset.id) {
+      this.assetBeingPreviewedId.set(null);
+    }
+    this.assetPendingDelete.set(null);
+  }
+
+  async handleSaveAssetEdit(event: {
+    assetId: string;
+    payload: UpdateShowcaseAssetRequest;
+  }): Promise<void> {
+    await this.showcaseService.updateAsset(this.actorId(), event.assetId, event.payload);
+    this.assetBeingEdited.set(null);
   }
 
   async handlePublishView(payload: CreateCharacterViewRequest): Promise<void> {
     await this.showcaseService.publishViewNote(this.actorId(), payload);
+  }
+
+  async handleSaveSkill(payload: UpsertActorSkillRequest): Promise<void> {
+    const skills = await this.showcaseService.upsertSkill(this.actorId(), payload);
+    this.arena.updateActorSkills?.(this.actorId(), skills);
+  }
+
+  async handleRemoveSkill(skillId: string): Promise<void> {
+    const skills = await this.showcaseService.deleteSkill(this.actorId(), skillId);
+    this.arena.updateActorSkills?.(this.actorId(), skills);
+  }
+
+  async handleSetAssetAsAvatar(asset: CharacterShowcaseAsset): Promise<void> {
+    await this.showcaseService.setAvatar(this.actorId(), {
+      url: asset.url,
+      showcaseAssetId: asset.source === 'SHOWCASE_DB' ? asset.id : undefined,
+    });
+  }
+
+  onAvatarFileSelected(event: Event): void {
+    const inputEl = event.target as HTMLInputElement;
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        this.cropSourceUrl.set(reader.result);
+        this.cropFilename.set(file.name);
+        this.cropModalOpen.set(true);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  openExistingAvatarCrop(avatarUrl: string): void {
+    this.cropSourceUrl.set(avatarUrl);
+    this.cropFilename.set(`${this.actorId()}-avatar.png`);
+    this.cropModalOpen.set(true);
+  }
+
+  closeCropModal(): void {
+    this.cropModalOpen.set(false);
+    this.cropSourceUrl.set(null);
+  }
+
+  openAvatarPreview(event?: Event): void {
+    if (event instanceof MouseEvent && event.detail > 0) {
+      (event.currentTarget as HTMLElement | null)?.blur();
+    }
+    this.avatarPreviewOpen.set(true);
+  }
+
+  async handleCroppedAvatar(payload: CroppedAvatarPayload): Promise<void> {
+    await this.showcaseService.setAvatar(this.actorId(), {
+      dataBase64: payload.dataBase64,
+      filename: payload.filename,
+      mimeType: payload.mimeType,
+    });
+    this.closeCropModal();
   }
 }

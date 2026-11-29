@@ -3,6 +3,7 @@ import {
   ArenaDesireCard,
   Flow,
 } from '../models/flow.models';
+import { enrichActorsWithDefaultSkills } from './actor-skills.defaults';
 import { ArenaStateStore, createEmptyArenaStore } from './neuron-arena.helpers';
 
 const STORAGE_KEY_PREFIX = 'lemon-actions:neuron-arena:v6:';
@@ -47,6 +48,7 @@ export function loadCachedArenaState(profileId: string): ArenaStateStore {
         if (missingActors.length > 0) {
           parsed.actors = [...(parsed.actors || []), ...missingActors];
         }
+        parsed.actors = enrichActorsWithDefaultSkills(parsed.actors);
         return parsed;
       }
     }
@@ -90,7 +92,7 @@ export function parseArenaFlows(flows: Flow[]): { store: ArenaStateStore | null;
   return {
     stateFlowId,
     store: {
-      actors,
+      actors: enrichActorsWithDefaultSkills(actors),
       desireCards,
       leadActorId: cfgState?.['leadActorId'] ?? 'actor-alexey',
       paradoxes: cfgState?.['paradoxes'] ?? [],

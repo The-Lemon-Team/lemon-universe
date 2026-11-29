@@ -124,6 +124,13 @@
       >
         🤝 Подать ставку
       </button>
+      <button
+        type="button"
+        (click)="toggleAppointPanel()"
+        class="px-2.5 py-1.5 rounded-xl bg-indigo-500/12 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold cursor-pointer transition-colors"
+      >
+        🎯 Назначить по скиллам
+      </button>
     </div>
 
     <div class="flex items-center gap-2 flex-wrap">
@@ -145,6 +152,15 @@
       }
     </div>
   </div>
+
+  @if (appointOpen()) {
+    <app-proposal-hero-appoint-panel
+      [matches]="recommendedMatches()"
+      [loading]="recommendationsLoading()"
+      (appointHeroes)="handleAppointHeroes($event)"
+      (closePanel)="appointOpen.set(false)"
+    />
+  }
 
   @if (bidFormOpen()) {
     <form (ngSubmit)="handleSubmitBid()" class="rounded-xl bg-surface-container-low border border-primary/25 p-3 grid grid-cols-1 md:grid-cols-2 gap-2.5">

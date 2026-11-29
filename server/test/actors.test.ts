@@ -120,4 +120,41 @@ test('ActorsService.mapRowToCard enriches DB rows with full ArenaActorCard field
   assert.equal(mapped.isLead, true);
   assert.equal(mapped.voicesCount, 12);
   assert.equal(mapped.sampleVoices.support, 'Да');
+  assert.ok(Array.isArray(mapped.skills) && mapped.skills.length > 0);
+});
+
+test('ActorsService manages portfolio skills (upsert/delete), filters by skill, and matches heroes for tasks', async () => {
+  const service = new ActorsService(createMockDb([], true));
+
+  const rxjsActors = await service.findAll({ skill: 'rxjs' });
+  assert.ok(rxjsActors.some((a) => a.id === 'actor-akin'));
+  assert.ok(rxjsActors.some((a) => a.id === 'actor-lemon-coder'));
+
+  const added = await service.upsertSkill('actor-alisa', {
+    name: 'Квантовая композиция облачков',
+    category: 'DESIGN',
+    level: 5,
+    tags: ['clouds', 'quantum-ui'],
+    isPrimary: true,
+  });
+  assert.equal(added.actorId, 'actor-alisa');
+  assert.ok(added.skills.some((s) => s.name === 'Квантовая композиция облачков'));
+
+  const alisaAfterAdd = await service.findOne('actor-alisa');
+  assert.ok((alisaAfterAdd.skills ?? []).some((s) => s.id === added.skill.id));
+
+  const matches = await service.matchForTask({
+    task: 'Нужен дизайн влажных облачков, ui эстетика и приёмка',
+    requiredSkills: ['DESIGN'],
+    tower: 'EARTH',
+    limit: 3,
+  });
+  assert.ok(matches.length > 0);
+  assert.equal(matches[0].actor.id, 'actor-alisa');
+  assert.ok(matches[0].matchedSkills.length > 0);
+  assert.ok(matches[0].fitPercent > 0);
+
+  const deleted = await service.deleteSkill('actor-alisa', added.skill.id);
+  assert.equal(deleted.deleted, true);
+  assert.ok(!deleted.skills.some((s) => s.id === added.skill.id));
 });

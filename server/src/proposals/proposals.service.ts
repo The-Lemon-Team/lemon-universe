@@ -7,6 +7,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { Observable, Subject } from 'rxjs';
+import type { ActorTaskMatchDto } from '../actors/actors-skills.dto';
 import type { ArenaTower } from '../actors/actors.seed';
 import { ActorsService } from '../actors/actors.service';
 import { DatabaseService } from '../database/database.service';
@@ -482,6 +483,47 @@ export class ProposalsService implements OnModuleInit {
     return Array.from(map.values()).sort(
       (a, b) => b.totalInspiration - a.totalInspiration || b.totalBudgetCommitted - a.totalBudgetCommitted,
     );
+  }
+
+  async recommendHeroesForProposal(id: string, limit = 6): Promise<ActorTaskMatchDto[]> {
+    const proposal = await this.getProposal(id);
+    const taskText = [
+      proposal.title,
+      proposal.summary,
+      proposal.projectKey ?? '',
+      proposal.implicitResource ?? '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const matches = await this.actorsService.matchForTask({
+      task: taskText,
+      requiredConditions: proposal.requiredConditions,
+      tower: proposal.targetTowers[0],
+      limit: 24,
+    });
+
+    if (proposal.targetTowers.length > 1) {
+      const targetSet = new Set(proposal.targetTowers);
+      return matches
+        .map((m) => {
+          const bonus = m.actor.tower && targetSet.has(m.actor.tower) ? 8 : 0;
+          const nextScore = m.score + bonus;
+          const nextReasons =
+            bonus > 0 && !m.reasons.some((r) => r.includes('Башня'))
+              ? [...m.reasons, `Целевая башня: ${m.actor.tower}`].slice(0, 4)
+              : m.reasons;
+          return {
+            ...m,
+            score: nextScore,
+            fitPercent: Math.min(100, Math.round((nextScore / 60) * 100)),
+            reasons: nextReasons,
+          };
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, Math.min(24, Math.max(1, limit)));
+    }
+
+    return matches.slice(0, Math.min(24, Math.max(1, limit)));
   }
 
   private emitMediatorEvent(

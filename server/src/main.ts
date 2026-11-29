@@ -18,8 +18,8 @@ async function bootstrap() {
       'Content-Type, Authorization, x-api-key, x-admin-token, x-profile-id, Mcp-Session-Id, Accept',
     exposedHeaders: 'Mcp-Session-Id',
   });
-  app.use(json({ limit: '25mb' }));
-  app.use(urlencoded({ extended: true, limit: '25mb' }));
+  app.use(json({ limit: '35mb' }));
+  app.use(urlencoded({ extended: true, limit: '35mb' }));
 
   const swaggerDoc = setupSwagger(app);
   app.get(McpService).syncWithOpenApi(swaggerDoc);

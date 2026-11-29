@@ -681,83 +681,91 @@ export const ACTOR_AVATARS_PART_2: Record<string, string> = {
     <circle cx="64" cy="58" r="3" fill="#fda4af" opacity="0.4" />
   `,
 
-  // 32. АНСИ (Ansy: бизнес-вуман, менеджер, любитель конфеток и уюта в команде, Башня Огня)
+  // 32. АНСИ (Ansy: утончённая блондинка в пиджаке и майке, улыбка со стрелочками, карандаш и листовка, житель Cyber City, Башня Огня)
   ansy: `
-    <rect width="100" height="100" rx="22" fill="#4c0519" />
-    <circle cx="50" cy="52" r="40" fill="#fb7185" opacity="0.14" />
-    <circle cx="20" cy="22" r="1.8" fill="#fde047" opacity="0.7" />
-    <circle cx="82" cy="76" r="1.5" fill="#fda4af" opacity="0.7" />
-    <!-- Уютная конфетка в обёртке -->
-    <g transform="translate(77 20) rotate(-25)">
-      <polygon points="-9,0 -4,-3 -4,3" fill="#fde047" />
-      <polygon points="9,0 4,-3 4,3" fill="#fde047" />
-      <rect x="-5" y="-4" width="10" height="8" rx="4" fill="#f43f5e" stroke="#fef08a" stroke-width="1" />
-      <line x1="-1.5" y1="-4" x2="1.5" y2="4" stroke="#fef08a" stroke-width="1.3" />
+    <rect width="100" height="100" rx="22" fill="#1e1b4b" />
+    <circle cx="50" cy="52" r="42" fill="#f59e0b" opacity="0.14" />
+    <circle cx="18" cy="22" r="1.8" fill="#38bdf8" opacity="0.8" />
+    <circle cx="84" cy="76" r="1.5" fill="#fb7185" opacity="0.7" />
+    <!-- Листовка и карандаш (менеджмент и связи) -->
+    <g transform="translate(79 23) rotate(-14)">
+      <rect x="-7" y="-9" width="14" height="18" rx="2" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2" />
+      <line x1="-4" y1="-4" x2="4" y2="-4" stroke="#64748b" stroke-width="1.4" stroke-linecap="round" />
+      <line x1="-4" y1="0" x2="4" y2="0" stroke="#64748b" stroke-width="1.4" stroke-linecap="round" />
+      <line x1="-4" y1="4" x2="2" y2="4" stroke="#f43f5e" stroke-width="1.4" stroke-linecap="round" />
+      <g transform="translate(8 2) rotate(22)">
+        <rect x="-1.6" y="-8" width="3.2" height="14" rx="1" fill="#fbbf24" stroke="#78350f" stroke-width="0.8" />
+        <polygon points="-1.6,6 1.6,6 0,10" fill="#fde68a" />
+      </g>
     </g>
-    <!-- Пышные каштановые волосы (задний слой) -->
-    <circle cx="50" cy="48" r="27" fill="#7c2d12" />
-    <circle cx="26" cy="59" r="13" fill="#7c2d12" />
-    <circle cx="74" cy="59" r="13" fill="#7c2d12" />
-    <!-- Деловой пиджак, кремовая блуза и золотая брошь -->
-    <path d="M16 100 C20 74, 80 74, 84 100 Z" fill="#1e1b4b" stroke="#f59e0b" stroke-width="1.4" />
-    <polygon points="39,77 50,94 61,77" fill="#fef3c7" />
-    <path d="M34 76 L46 95 L38 100" fill="none" stroke="#312e81" stroke-width="3" />
-    <path d="M66 76 L54 95 L62 100" fill="none" stroke="#312e81" stroke-width="3" />
-    <circle cx="50" cy="91" r="2.8" fill="#fbbf24" stroke="#f43f5e" stroke-width="1" />
-    <!-- Лицо и серьги -->
-    <rect x="44" y="67" width="12" height="14" rx="3" fill="#ffedd5" />
-    <circle cx="29" cy="57" r="2.6" fill="#fbbf24" />
-    <circle cx="71" cy="57" r="2.6" fill="#fbbf24" />
-    <rect x="31" y="31" width="38" height="41" rx="17" fill="#ffedd5" />
-    <!-- Причёска -->
-    <path d="M28 42 C30 22, 70 22, 72 42 C62 30, 44 29, 28 42 Z" fill="#9a3412" />
-    <path d="M32 36 C42 26, 60 27, 68 37" fill="none" stroke="#c2410c" stroke-width="2" stroke-linecap="round" />
-    <!-- Брови и тёплый взгляд -->
-    <path d="M35 45 Q40 42 45 45" fill="none" stroke="#7c2d12" stroke-width="2" stroke-linecap="round" />
-    <path d="M55 45 Q60 42 65 45" fill="none" stroke="#7c2d12" stroke-width="2" stroke-linecap="round" />
-    <circle cx="40.5" cy="51" r="3.4" fill="#451a03" />
-    <circle cx="59.5" cy="51" r="3.4" fill="#451a03" />
-    <circle cx="41.5" cy="49.8" r="1.2" fill="#ffffff" />
-    <circle cx="60.5" cy="49.8" r="1.2" fill="#ffffff" />
-    <!-- Уютный румянец и тёплая улыбка -->
-    <circle cx="35" cy="57" r="3.2" fill="#fda4af" opacity="0.55" />
-    <circle cx="65" cy="57" r="3.2" fill="#fda4af" opacity="0.55" />
-    <path d="M42 62 Q50 68 58 62" fill="none" stroke="#e11d48" stroke-width="2.5" stroke-linecap="round" />
+    <!-- Длинные светлые волосы (задний слой) -->
+    <path d="M23 44 C20 20, 80 20, 77 44 L80 86 C70 90, 30 90, 20 86 Z" fill="#eab308" />
+    <path d="M26 48 C24 30, 76 30, 74 48 L76 84 C66 88, 34 88, 24 84 Z" fill="#fde047" opacity="0.7" />
+    <!-- Пиджак и светлая майка -->
+    <path d="M18 100 C22 76, 78 76, 82 100 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="1.3" />
+    <polygon points="40,78 50,96 60,78" fill="#f8fafc" />
+    <path d="M35 78 L46 97 L38 100" fill="none" stroke="#334155" stroke-width="2.8" />
+    <path d="M65 78 L54 97 L62 100" fill="none" stroke="#334155" stroke-width="2.8" />
+    <!-- Шея и утончённое лицо -->
+    <rect x="45" y="68" width="10" height="13" rx="3" fill="#ffedd5" />
+    <rect x="33" y="34" width="34" height="39" rx="16" fill="#ffedd5" />
+    <!-- Длинная чёлка и пряди блондинки -->
+    <path d="M31 45 C32 24, 68 24, 69 45 C60 32, 42 31, 31 45 Z" fill="#facc15" />
+    <path d="M33 39 C43 29, 59 30, 66 40" fill="none" stroke="#fef08a" stroke-width="2" stroke-linecap="round" />
+    <!-- Брови, глаза и стрелочки -->
+    <path d="M37 46 Q41 44 45 46" fill="none" stroke="#a16207" stroke-width="1.7" stroke-linecap="round" />
+    <path d="M55 46 Q59 44 63 46" fill="none" stroke="#a16207" stroke-width="1.7" stroke-linecap="round" />
+    <path d="M35 50 L45 50" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+    <path d="M55 50 L65 50" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+    <path d="M34 49 L37 51" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" />
+    <path d="M66 49 L63 51" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" />
+    <circle cx="41" cy="52" r="2.8" fill="#0284c7" />
+    <circle cx="59" cy="52" r="2.8" fill="#0284c7" />
+    <circle cx="41.8" cy="51.1" r="1.0" fill="#ffffff" />
+    <circle cx="59.8" cy="51.1" r="1.0" fill="#ffffff" />
+    <!-- Красивая улыбка и румянец -->
+    <circle cx="37" cy="58" r="2.8" fill="#fda4af" opacity="0.5" />
+    <circle cx="63" cy="58" r="2.8" fill="#fda4af" opacity="0.5" />
+    <path d="M43 62 Q50 67.5 57 62" fill="none" stroke="#e11d48" stroke-width="2.2" stroke-linecap="round" />
   `,
   'actor-ansy': `
-    <rect width="100" height="100" rx="22" fill="#4c0519" />
-    <circle cx="50" cy="52" r="40" fill="#fb7185" opacity="0.14" />
-    <circle cx="20" cy="22" r="1.8" fill="#fde047" opacity="0.7" />
-    <circle cx="82" cy="76" r="1.5" fill="#fda4af" opacity="0.7" />
-    <g transform="translate(77 20) rotate(-25)">
-      <polygon points="-9,0 -4,-3 -4,3" fill="#fde047" />
-      <polygon points="9,0 4,-3 4,3" fill="#fde047" />
-      <rect x="-5" y="-4" width="10" height="8" rx="4" fill="#f43f5e" stroke="#fef08a" stroke-width="1" />
-      <line x1="-1.5" y1="-4" x2="1.5" y2="4" stroke="#fef08a" stroke-width="1.3" />
+    <rect width="100" height="100" rx="22" fill="#1e1b4b" />
+    <circle cx="50" cy="52" r="42" fill="#f59e0b" opacity="0.14" />
+    <circle cx="18" cy="22" r="1.8" fill="#38bdf8" opacity="0.8" />
+    <circle cx="84" cy="76" r="1.5" fill="#fb7185" opacity="0.7" />
+    <g transform="translate(79 23) rotate(-14)">
+      <rect x="-7" y="-9" width="14" height="18" rx="2" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2" />
+      <line x1="-4" y1="-4" x2="4" y2="-4" stroke="#64748b" stroke-width="1.4" stroke-linecap="round" />
+      <line x1="-4" y1="0" x2="4" y2="0" stroke="#64748b" stroke-width="1.4" stroke-linecap="round" />
+      <line x1="-4" y1="4" x2="2" y2="4" stroke="#f43f5e" stroke-width="1.4" stroke-linecap="round" />
+      <g transform="translate(8 2) rotate(22)">
+        <rect x="-1.6" y="-8" width="3.2" height="14" rx="1" fill="#fbbf24" stroke="#78350f" stroke-width="0.8" />
+        <polygon points="-1.6,6 1.6,6 0,10" fill="#fde68a" />
+      </g>
     </g>
-    <circle cx="50" cy="48" r="27" fill="#7c2d12" />
-    <circle cx="26" cy="59" r="13" fill="#7c2d12" />
-    <circle cx="74" cy="59" r="13" fill="#7c2d12" />
-    <path d="M16 100 C20 74, 80 74, 84 100 Z" fill="#1e1b4b" stroke="#f59e0b" stroke-width="1.4" />
-    <polygon points="39,77 50,94 61,77" fill="#fef3c7" />
-    <path d="M34 76 L46 95 L38 100" fill="none" stroke="#312e81" stroke-width="3" />
-    <path d="M66 76 L54 95 L62 100" fill="none" stroke="#312e81" stroke-width="3" />
-    <circle cx="50" cy="91" r="2.8" fill="#fbbf24" stroke="#f43f5e" stroke-width="1" />
-    <rect x="44" y="67" width="12" height="14" rx="3" fill="#ffedd5" />
-    <circle cx="29" cy="57" r="2.6" fill="#fbbf24" />
-    <circle cx="71" cy="57" r="2.6" fill="#fbbf24" />
-    <rect x="31" y="31" width="38" height="41" rx="17" fill="#ffedd5" />
-    <path d="M28 42 C30 22, 70 22, 72 42 C62 30, 44 29, 28 42 Z" fill="#9a3412" />
-    <path d="M32 36 C42 26, 60 27, 68 37" fill="none" stroke="#c2410c" stroke-width="2" stroke-linecap="round" />
-    <path d="M35 45 Q40 42 45 45" fill="none" stroke="#7c2d12" stroke-width="2" stroke-linecap="round" />
-    <path d="M55 45 Q60 42 65 45" fill="none" stroke="#7c2d12" stroke-width="2" stroke-linecap="round" />
-    <circle cx="40.5" cy="51" r="3.4" fill="#451a03" />
-    <circle cx="59.5" cy="51" r="3.4" fill="#451a03" />
-    <circle cx="41.5" cy="49.8" r="1.2" fill="#ffffff" />
-    <circle cx="60.5" cy="49.8" r="1.2" fill="#ffffff" />
-    <circle cx="35" cy="57" r="3.2" fill="#fda4af" opacity="0.55" />
-    <circle cx="65" cy="57" r="3.2" fill="#fda4af" opacity="0.55" />
-    <path d="M42 62 Q50 68 58 62" fill="none" stroke="#e11d48" stroke-width="2.5" stroke-linecap="round" />
+    <path d="M23 44 C20 20, 80 20, 77 44 L80 86 C70 90, 30 90, 20 86 Z" fill="#eab308" />
+    <path d="M26 48 C24 30, 76 30, 74 48 L76 84 C66 88, 34 88, 24 84 Z" fill="#fde047" opacity="0.7" />
+    <path d="M18 100 C22 76, 78 76, 82 100 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="1.3" />
+    <polygon points="40,78 50,96 60,78" fill="#f8fafc" />
+    <path d="M35 78 L46 97 L38 100" fill="none" stroke="#334155" stroke-width="2.8" />
+    <path d="M65 78 L54 97 L62 100" fill="none" stroke="#334155" stroke-width="2.8" />
+    <rect x="45" y="68" width="10" height="13" rx="3" fill="#ffedd5" />
+    <rect x="33" y="34" width="34" height="39" rx="16" fill="#ffedd5" />
+    <path d="M31 45 C32 24, 68 24, 69 45 C60 32, 42 31, 31 45 Z" fill="#facc15" />
+    <path d="M33 39 C43 29, 59 30, 66 40" fill="none" stroke="#fef08a" stroke-width="2" stroke-linecap="round" />
+    <path d="M37 46 Q41 44 45 46" fill="none" stroke="#a16207" stroke-width="1.7" stroke-linecap="round" />
+    <path d="M55 46 Q59 44 63 46" fill="none" stroke="#a16207" stroke-width="1.7" stroke-linecap="round" />
+    <path d="M35 50 L45 50" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+    <path d="M55 50 L65 50" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+    <path d="M34 49 L37 51" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" />
+    <path d="M66 49 L63 51" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" />
+    <circle cx="41" cy="52" r="2.8" fill="#0284c7" />
+    <circle cx="59" cy="52" r="2.8" fill="#0284c7" />
+    <circle cx="41.8" cy="51.1" r="1.0" fill="#ffffff" />
+    <circle cx="59.8" cy="51.1" r="1.0" fill="#ffffff" />
+    <circle cx="37" cy="58" r="2.8" fill="#fda4af" opacity="0.5" />
+    <circle cx="63" cy="58" r="2.8" fill="#fda4af" opacity="0.5" />
+    <path d="M43 62 Q50 67.5 57 62" fill="none" stroke="#e11d48" stroke-width="2.2" stroke-linecap="round" />
   `,
 
   // 33. ЮКА (Yuka: тёмный маг земли, вдохновлена Юко из xxxHolic — длинные тёмные волосы, кимоно, бабочки и дымка тёмных измерений, Башня Земли)

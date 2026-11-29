@@ -298,6 +298,49 @@ export type ArenaTower = 'FIRE' | 'AIR' | 'EARTH' | 'WATER';
 export type ArenaVoiceSource = 'MANUAL_PUPPET' | 'AUDIO_VOICE' | 'NEURAL_DRAFT';
 export type ArenaVoiceIntent = 'SUPPORT' | 'COUNTER_PROPOSE' | 'PARADOX_OPINION' | 'ANALYTICS';
 
+export type ActorSkillCategory =
+  | 'ENGINEERING'
+  | 'ARCHITECTURE'
+  | 'DESIGN'
+  | 'STRATEGY'
+  | 'COMMUNICATION'
+  | 'AI_OPS'
+  | 'CRAFT';
+
+export type ActorSkillLevel = 1 | 2 | 3 | 4 | 5;
+
+export interface ActorSkill {
+  id: string;
+  name: string;
+  category: ActorSkillCategory;
+  level: ActorSkillLevel;
+  description?: string;
+  tags: string[];
+  isPrimary?: boolean;
+  source?: 'CANONICAL' | 'CUSTOM' | 'AGENT';
+}
+
+export interface ActorTaskMatch {
+  actor: {
+    id: string;
+    handle: string;
+    name: string;
+    title: string;
+    avatarIcon: string;
+    avatarImageUrl?: string | null;
+    accentColor: ArenaAccentColor;
+    tower?: ArenaTower;
+    engineeringRole?: string;
+    workConditions?: string[];
+  };
+  score: number;
+  fitPercent: number;
+  matchedSkills: ActorSkill[];
+  matchedKeywords: string[];
+  suggestedRole: string;
+  reasons: string[];
+}
+
 export interface ArenaActorCard {
   id: string;
   handle: string;
@@ -307,12 +350,14 @@ export interface ArenaActorCard {
   category: ArenaActorCategory;
   categoryLabel: string;
   avatarIcon: string;
+  avatarImageUrl?: string | null;
   accentColor: ArenaAccentColor;
   rankLabel: string;
   quote: string;
   paradoxPhilosophy: string;
   favoriteDesire: string;
   affinities: string[];
+  skills?: ActorSkill[];
   tower?: ArenaTower;
   engineeringRole?: string;
   everydayRole?: string;

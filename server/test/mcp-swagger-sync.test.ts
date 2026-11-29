@@ -47,6 +47,13 @@ test('Swagger OpenAPI document and MCP tool definitions stay in sync with zero m
     assert.ok(report.syncedTools.includes('post_note'));
     assert.ok(report.syncedTools.includes('post_agent_summary'));
     assert.ok(report.syncedTools.includes('create_board'));
+    assert.ok(report.syncedTools.includes('match_actors_for_task'));
+    assert.ok(report.syncedTools.includes('upsert_actor_skill'));
+    assert.ok(report.syncedTools.includes('set_character_avatar'));
+    assert.ok(report.syncedTools.includes('add_showcase_asset'));
+    assert.ok(report.syncedTools.includes('add_showcase_assets_batch'));
+    assert.ok(report.syncedTools.includes('update_showcase_asset'));
+    assert.ok(report.syncedTools.includes('post_character_view'));
 
     // Weather must be excluded from MCP tools at this stage
     const tools = mcpService.getTools();

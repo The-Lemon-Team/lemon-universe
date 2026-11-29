@@ -15,8 +15,11 @@ import { ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swag
 import {
   CreateCharacterViewNoteDto,
   CreateShowcaseAssetDto,
+  CreateShowcaseAssetsBatchDto,
+  SetCharacterAvatarDto,
   UpdateShowcaseAssetDto,
 } from './actors-showcase.dto';
+import { MatchActorsForTaskDto, UpsertActorSkillDto } from './actors-skills.dto';
 import { ActorsShowcaseService } from './actors-showcase.service';
 import { ActorsService, ListActorsQuery } from './actors.service';
 
@@ -34,8 +37,42 @@ export class ActorsController {
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'tower', required: false, enum: ['FIRE', 'AIR', 'EARTH', 'WATER'] })
   @ApiQuery({ name: 'isLead', required: false, type: Boolean })
+  @ApiQuery({ name: 'skill', required: false, description: 'Filter by skill name, id, category, or tag' })
   findAll(@Query() query: ListActorsQuery) {
     return this.actorsService.findAll(query);
+  }
+
+  @Get('match')
+  @ApiOperation({ summary: 'Recommend and rank heroes for a task based on skills and work conditions' })
+  @ApiQuery({ name: 'task', required: false })
+  @ApiQuery({ name: 'skills', required: false, description: 'Comma-separated skill tags/names' })
+  @ApiQuery({ name: 'tower', required: false, enum: ['FIRE', 'AIR', 'EARTH', 'WATER'] })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  matchByQuery(
+    @Query('task') task?: string,
+    @Query('skills') skills?: string,
+    @Query('tower') tower?: 'FIRE' | 'AIR' | 'EARTH' | 'WATER',
+    @Query('limit') limit?: string,
+  ) {
+    const requiredSkills = skills
+      ? skills
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+    return this.actorsService.matchForTask({
+      task,
+      requiredSkills,
+      tower,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Post('match')
+  @ApiOperation({ summary: 'Match and rank heroes for a task or proposal using character skills' })
+  @ApiBody({ type: MatchActorsForTaskDto })
+  matchByBody(@Body() dto: MatchActorsForTaskDto) {
+    return this.actorsService.matchForTask(dto);
   }
 
   @Get(':idOrHandle')
@@ -43,6 +80,29 @@ export class ActorsController {
   @ApiParam({ name: 'idOrHandle' })
   findOne(@Param('idOrHandle') idOrHandle: string) {
     return this.actorsService.findOne(idOrHandle);
+  }
+
+  @Get(':idOrHandle/skills')
+  @ApiOperation({ summary: 'Get structured portfolio skills for a character' })
+  @ApiParam({ name: 'idOrHandle' })
+  getSkills(@Param('idOrHandle') idOrHandle: string) {
+    return this.actorsService.getSkills(idOrHandle);
+  }
+
+  @Post(':idOrHandle/skills')
+  @ApiOperation({ summary: 'Add or update a portfolio skill on a character' })
+  @ApiParam({ name: 'idOrHandle' })
+  @ApiBody({ type: UpsertActorSkillDto })
+  upsertSkill(@Param('idOrHandle') idOrHandle: string, @Body() dto: UpsertActorSkillDto) {
+    return this.actorsService.upsertSkill(idOrHandle, dto);
+  }
+
+  @Delete(':idOrHandle/skills/:skillId')
+  @ApiOperation({ summary: 'Remove a skill from a character portfolio' })
+  @ApiParam({ name: 'idOrHandle' })
+  @ApiParam({ name: 'skillId' })
+  deleteSkill(@Param('idOrHandle') idOrHandle: string, @Param('skillId') skillId: string) {
+    return this.actorsService.deleteSkill(idOrHandle, skillId);
   }
 
   @Get(':idOrHandle/showcase')
@@ -84,6 +144,20 @@ export class ActorsController {
       throw new ServiceUnavailableException('Character Showcase service is unavailable.');
     }
     return this.showcaseService.addAsset(idOrHandle, dto);
+  }
+
+  @Post(':idOrHandle/showcase/assets/batch')
+  @ApiOperation({ summary: 'Upload or attach multiple assets at once into a character Showcase store' })
+  @ApiParam({ name: 'idOrHandle' })
+  @ApiBody({ type: CreateShowcaseAssetsBatchDto })
+  addShowcaseAssetsBatch(
+    @Param('idOrHandle') idOrHandle: string,
+    @Body() dto: CreateShowcaseAssetsBatchDto,
+  ) {
+    if (!this.showcaseService) {
+      throw new ServiceUnavailableException('Character Showcase service is unavailable.');
+    }
+    return this.showcaseService.addAssetsBatch(idOrHandle, dto);
   }
 
   @Patch(':idOrHandle/showcase/assets/:assetId')
@@ -129,5 +203,29 @@ export class ActorsController {
       throw new ServiceUnavailableException('Character Showcase service is unavailable.');
     }
     return this.showcaseService.createViewNote(idOrHandle, dto, profileId);
+  }
+
+  @Post(':idOrHandle/avatar')
+  @ApiOperation({ summary: 'Upload or assign a real PNG/JPG avatar image (supports >620KB, up to 15MB)' })
+  @ApiParam({ name: 'idOrHandle' })
+  @ApiBody({ type: SetCharacterAvatarDto })
+  setCharacterAvatar(
+    @Param('idOrHandle') idOrHandle: string,
+    @Body() dto: SetCharacterAvatarDto,
+  ) {
+    if (!this.showcaseService) {
+      throw new ServiceUnavailableException('Character Showcase service is unavailable.');
+    }
+    return this.showcaseService.setCharacterAvatar(idOrHandle, dto);
+  }
+
+  @Delete(':idOrHandle/avatar')
+  @ApiOperation({ summary: 'Delete custom avatar image and revert character to default SVG avatar' })
+  @ApiParam({ name: 'idOrHandle' })
+  deleteCharacterAvatar(@Param('idOrHandle') idOrHandle: string) {
+    if (!this.showcaseService) {
+      throw new ServiceUnavailableException('Character Showcase service is unavailable.');
+    }
+    return this.showcaseService.deleteCharacterAvatar(idOrHandle);
   }
 }

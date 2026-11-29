@@ -43,6 +43,14 @@ export class ProposalsController {
     );
   }
 
+  @Get(':id/recommended-heroes')
+  @ApiOperation({ summary: 'Recommend and rank heroes for a proposal based on character skills and conditions' })
+  @ApiParam({ name: 'id' })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  recommendHeroes(@Param('id') id: string, @Query('limit') limit?: string) {
+    return this.proposalsService.recommendHeroesForProposal(id, limit ? Number(limit) : 6);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get a single proposal with bids and verdict assignments' })
   @ApiParam({ name: 'id' })

@@ -229,10 +229,14 @@
             [proposal]="proposal"
             [actors]="actors()"
             [activeActorId]="activeActorId()"
+            [recommendedMatches]="recommendedByProposal()[proposal.id] ?? []"
+            [recommendationsLoading]="recommendationsLoadingId() === proposal.id"
             (inspire)="handleInspire($event)"
             (submitBid)="handleSubmitBid($event)"
             (splitByZeus)="handleSplitByZeus($event)"
             (acceptProposal)="handleAccept($event)"
+            (requestRecommendations)="handleRequestRecommendations($event)"
+            (appointHeroes)="handleAppointHeroes($event)"
           />
         }
       </div>

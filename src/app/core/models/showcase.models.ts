@@ -1,4 +1,9 @@
-import type { ArenaActorCard, TimelineMediaAttachment } from './flow.models';
+import type {
+  ActorSkillCategory,
+  ActorSkillLevel,
+  ArenaActorCard,
+  TimelineMediaAttachment,
+} from './flow.models';
 
 export type ShowcaseAssetSlot =
   | 'HERO_BANNER'
@@ -84,6 +89,8 @@ export interface CharacterShowcasePayload {
     recommendedAssetIds: string[];
     exampleDecisionsCount: number;
     summaryPromptHint: string;
+    primarySkills?: Array<{ id: string; name: string; category: string; level: number }>;
+    skillTags?: string[];
   };
 }
 
@@ -103,6 +110,46 @@ export interface CreateShowcaseAssetRequest {
   isFeatured?: boolean;
 }
 
+export interface CreateShowcaseAssetsBatchRequest {
+  items: CreateShowcaseAssetRequest[];
+  defaultSlot?: ShowcaseAssetSlot;
+  defaultIntent?: ShowcaseAssetIntent;
+  defaultVectorTag?: string;
+  defaultCaption?: string;
+  defaultVisibility?: 'PUBLIC' | 'PRIVATE';
+  defaultIsFeatured?: boolean;
+}
+
+export interface CreateShowcaseAssetsBatchResponse {
+  uploadedCount: number;
+  assets: CharacterShowcaseAsset[];
+}
+
+export interface UpdateShowcaseAssetRequest {
+  slot?: ShowcaseAssetSlot;
+  intent?: ShowcaseAssetIntent;
+  vectorTag?: string | null;
+  title?: string | null;
+  caption?: string | null;
+  isFeatured?: boolean;
+  sortOrder?: number;
+}
+
+export interface SetCharacterAvatarRequest {
+  url?: string;
+  dataBase64?: string;
+  filename?: string;
+  mimeType?: string;
+  showcaseAssetId?: string;
+}
+
+export interface SetCharacterAvatarResponse {
+  actorId: string;
+  avatarImageUrl: string;
+  mimeType?: string;
+  sizeBytes?: number;
+}
+
 export interface CreateCharacterViewRequest {
   title?: string;
   text: string;
@@ -112,4 +159,15 @@ export interface CreateCharacterViewRequest {
   mediaAssetIds?: string[];
   todoList?: Array<{ title: string; completed?: boolean; priority?: 'LOW' | 'MEDIUM' | 'HIGH' }>;
   pinToHero?: boolean;
+}
+
+export interface UpsertActorSkillRequest {
+  id?: string;
+  name: string;
+  category?: ActorSkillCategory;
+  level?: ActorSkillLevel;
+  description?: string;
+  tags?: string[];
+  isPrimary?: boolean;
+  source?: 'CANONICAL' | 'CUSTOM' | 'AGENT';
 }
