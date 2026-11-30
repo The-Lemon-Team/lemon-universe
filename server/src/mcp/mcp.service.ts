@@ -1,8 +1,6 @@
 import crypto from 'node:crypto';
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { OpenAPIObject } from '@nestjs/swagger';
-import { ActorsShowcaseService } from '../actors/actors-showcase.service';
-import { ActorsService } from '../actors/actors.service';
 import { ProfilesService } from '../profiles/profiles.service';
 import { TimelinesService } from '../timelines/timelines.service';
 import {
@@ -39,9 +37,7 @@ export class McpService {
 
   constructor(
     private readonly timelinesService: TimelinesService,
-    private readonly actorsService: ActorsService,
     private readonly profilesService: ProfilesService,
-    @Optional() private readonly actorsShowcaseService?: ActorsShowcaseService,
   ) {}
 
   private buildBackend(accessOpts?: TimelinesAccessOptions): TimelinesMcpBackend {
@@ -73,65 +69,6 @@ export class McpService {
         this.timelinesService.createCrossLink(dto as any, profileId, accessOpts),
       postAgentSummary: (dto) =>
         this.timelinesService.postAgentSummary(dto as any, dto.agentProfileId, accessOpts),
-      listActors: (query) => this.actorsService.findAll(query),
-      getActor: (actor) => this.actorsService.findOne(actor),
-      matchActorsForTask: (dto) => this.actorsService.matchForTask(dto),
-      upsertActorSkill: (actor, dto) => this.actorsService.upsertSkill(actor, dto as any),
-      deleteActorSkill: (actor, skillId) => this.actorsService.deleteSkill(actor, skillId),
-      getCharacterShowcase: (actor, query) => {
-        if (!this.actorsShowcaseService) {
-          throw new Error('ActorsShowcaseService is unavailable.');
-        }
-        return this.actorsShowcaseService.getShowcase(actor, {
-          slot: query?.slot,
-          intent: query?.intent,
-          vectorTag: query?.vectorTag,
-          includeSeasons: query?.includeSeasons === 'true',
-          profileId: query?.profileId,
-        });
-      },
-      setCharacterAvatar: (actor, dto) => {
-        if (!this.actorsShowcaseService) {
-          throw new Error('ActorsShowcaseService is unavailable.');
-        }
-        return this.actorsShowcaseService.setCharacterAvatar(actor, dto as any);
-      },
-      deleteCharacterAvatar: (actor) => {
-        if (!this.actorsShowcaseService) {
-          throw new Error('ActorsShowcaseService is unavailable.');
-        }
-        return this.actorsShowcaseService.deleteCharacterAvatar(actor);
-      },
-      addShowcaseAsset: (actor, dto) => {
-        if (!this.actorsShowcaseService) {
-          throw new Error('ActorsShowcaseService is unavailable.');
-        }
-        return this.actorsShowcaseService.addAsset(actor, dto as any);
-      },
-      addShowcaseAssetsBatch: (actor, dto) => {
-        if (!this.actorsShowcaseService) {
-          throw new Error('ActorsShowcaseService is unavailable.');
-        }
-        return this.actorsShowcaseService.addAssetsBatch(actor, dto as any);
-      },
-      updateShowcaseAsset: (actor, assetId, dto) => {
-        if (!this.actorsShowcaseService) {
-          throw new Error('ActorsShowcaseService is unavailable.');
-        }
-        return this.actorsShowcaseService.updateAsset(actor, assetId, dto as any);
-      },
-      deleteShowcaseAsset: (actor, assetId) => {
-        if (!this.actorsShowcaseService) {
-          throw new Error('ActorsShowcaseService is unavailable.');
-        }
-        return this.actorsShowcaseService.deleteAsset(actor, assetId);
-      },
-      postCharacterView: (actor, dto, profileId) => {
-        if (!this.actorsShowcaseService) {
-          throw new Error('ActorsShowcaseService is unavailable.');
-        }
-        return this.actorsShowcaseService.createViewNote(actor, dto as any, profileId);
-      },
       getActorStats: (opts) => this.timelinesService.getActorStats(opts, accessOpts),
       listProfiles: () => this.profilesService.findAll(),
       upsertProfile: (dto) => this.profilesService.create(dto as any),

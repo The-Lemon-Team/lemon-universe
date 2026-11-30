@@ -9,8 +9,6 @@ import { createTimelinesMcpHttpServer } from '../src/mcp/timelines-mcp.http';
 import { handleStdioRequest } from '../src/mcp/timelines-mcp.stdio';
 
 // Compiled dist artifacts retain TypeScript design:paramtypes required by @nestjs/swagger
-const { ActorsController } = require('../dist/actors/actors.controller');
-const { ActorsService } = require('../dist/actors/actors.service');
 const { McpController: DistMcpController } = require('../dist/mcp/mcp.controller');
 const { McpService: DistMcpService } = require('../dist/mcp/mcp.service');
 const { ProfilesController } = require('../dist/profiles/profiles.controller');
@@ -20,10 +18,9 @@ const { TimelinesController } = require('../dist/timelines/timelines.controller'
 const { TimelinesService } = require('../dist/timelines/timelines.service');
 
 @Module({
-  controllers: [TimelinesController, ActorsController, ProfilesController, DistMcpController],
+  controllers: [TimelinesController, ProfilesController, DistMcpController],
   providers: [
     { provide: TimelinesService, useValue: {} },
-    { provide: ActorsService, useValue: {} },
     { provide: ProfilesService, useValue: {} },
     DistMcpService,
   ],
@@ -47,13 +44,6 @@ test('Swagger OpenAPI document and MCP tool definitions stay in sync with zero m
     assert.ok(report.syncedTools.includes('post_note'));
     assert.ok(report.syncedTools.includes('post_agent_summary'));
     assert.ok(report.syncedTools.includes('create_board'));
-    assert.ok(report.syncedTools.includes('match_actors_for_task'));
-    assert.ok(report.syncedTools.includes('upsert_actor_skill'));
-    assert.ok(report.syncedTools.includes('set_character_avatar'));
-    assert.ok(report.syncedTools.includes('add_showcase_asset'));
-    assert.ok(report.syncedTools.includes('add_showcase_assets_batch'));
-    assert.ok(report.syncedTools.includes('update_showcase_asset'));
-    assert.ok(report.syncedTools.includes('post_character_view'));
 
     // Weather must be excluded from MCP tools at this stage
     const tools = mcpService.getTools();
@@ -81,7 +71,7 @@ test('McpService handles JSON-RPC initialize, tools/list, and tools/call for tim
     },
   };
 
-  const mcp = new McpService(fakeTimelinesService as any, {} as any, {} as any);
+  const mcp = new McpService(fakeTimelinesService as any, {} as any);
 
   const initRes = await mcp.handleJsonRpc({
     jsonrpc: '2.0',
