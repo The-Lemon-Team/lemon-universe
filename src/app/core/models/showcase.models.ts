@@ -102,9 +102,11 @@ export interface CreateShowcaseAssetRequest {
   title?: string;
   caption?: string;
   url?: string;
+  thumbnailUrl?: string;
   filename?: string;
   mimeType?: string;
   dataBase64?: string;
+  file?: File;
   style?: string;
   prompt?: string;
   isFeatured?: boolean;
@@ -138,6 +140,7 @@ export interface UpdateShowcaseAssetRequest {
 export interface SetCharacterAvatarRequest {
   url?: string;
   dataBase64?: string;
+  file?: Blob;
   filename?: string;
   mimeType?: string;
   showcaseAssetId?: string;

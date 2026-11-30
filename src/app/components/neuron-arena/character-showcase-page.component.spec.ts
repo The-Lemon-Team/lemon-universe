@@ -271,8 +271,8 @@ describe('CharacterShowcasePageComponent', () => {
 
     cropComp.onConfirm();
     expect(emitted.length).toBe(1);
-    expect(emitted[0].filename).toBe('alisa-cropped.png');
-    expect(emitted[0].mimeType).toBe('image/png');
+    expect(emitted[0].filename).toBe('alisa-cropped.webp');
+    expect(emitted[0].mimeType).toBe('image/webp');
   });
 
   it('asks friendly delete confirmation and displays loading progress while deleting', () => {

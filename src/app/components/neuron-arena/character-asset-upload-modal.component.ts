@@ -14,7 +14,7 @@ export interface QueuedUploadItem {
   sizeLabel: string;
   title: string;
   previewUrl: string;
-  dataBase64?: string;
+  file?: File;
   url?: string;
   isImage: boolean;
 }
@@ -131,11 +131,16 @@ export class CharacterAssetUploadModalComponent {
 
   removeQueuedItem(id: string): void {
     if (this.submitting()) return;
+    const target = this.queuedItems().find((item) => item.id === id);
+    if (target?.previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(target.previewUrl);
+    }
     this.queuedItems.update((list) => list.filter((item) => item.id !== id));
   }
 
   clearQueue(): void {
     if (this.submitting()) return;
+    this.revokeBlobPreviews(this.queuedItems());
     this.queuedItems.set([]);
   }
 
@@ -171,8 +176,8 @@ export class CharacterAssetUploadModalComponent {
       title: item.title.trim() || item.filename,
       caption: this.caption.trim() || undefined,
       filename: item.filename,
-      mimeType: item.dataBase64 ? item.mimeType : undefined,
-      dataBase64: item.dataBase64,
+      mimeType: item.file ? item.mimeType : undefined,
+      file: item.file,
       url: item.url,
       isFeatured: this.isFeatured,
     }));
@@ -187,28 +192,31 @@ export class CharacterAssetUploadModalComponent {
   }
 
   private async enqueueFiles(files: File[]): Promise<void> {
-    const loaded = await Promise.all(files.map((file) => this.readFileAsQueueItem(file)));
+    const loaded = files.map((file) => this.createQueueItemFromFile(file));
     this.queuedItems.update((list) => [...list, ...loaded]);
   }
 
-  private readFileAsQueueItem(file: File): Promise<QueuedUploadItem> {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = typeof reader.result === 'string' ? reader.result : '';
-        resolve({
-          id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          filename: file.name,
-          mimeType: file.type || 'image/png',
-          sizeLabel: this.formatBytes(file.size),
-          title: file.name.replace(/\.[^.]+$/, ''),
-          previewUrl: result,
-          dataBase64: result,
-          isImage: (file.type || 'image/').startsWith('image/'),
-        });
-      };
-      reader.readAsDataURL(file);
-    });
+  private createQueueItemFromFile(file: File): QueuedUploadItem {
+    const isImage = (file.type || 'image/').startsWith('image/');
+    const previewUrl = isImage ? URL.createObjectURL(file) : '';
+    return {
+      id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      filename: file.name,
+      mimeType: file.type || 'image/png',
+      sizeLabel: this.formatBytes(file.size),
+      title: file.name.replace(/\.[^.]+$/, ''),
+      previewUrl,
+      file,
+      isImage,
+    };
+  }
+
+  private revokeBlobPreviews(items: QueuedUploadItem[]): void {
+    for (const item of items) {
+      if (item.previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    }
   }
 
   private formatBytes(bytes: number): string {
@@ -219,6 +227,7 @@ export class CharacterAssetUploadModalComponent {
   }
 
   private resetForm(): void {
+    this.revokeBlobPreviews(this.queuedItems());
     this.slot = 'ATTENTION_HOOK';
     this.intent = 'showcase';
     this.vectorTag = '';

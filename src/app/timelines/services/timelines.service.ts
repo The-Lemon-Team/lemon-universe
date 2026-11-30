@@ -802,22 +802,12 @@ export class TimelinesService {
     boardPrivacy: BoardPrivacy,
     caption?: string,
   ): Promise<TimelineMediaAttachment> {
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
-    });
-
     return new Promise((resolve, reject) => {
       this.api
-        .uploadSeasonsMedia({
+        .uploadMediaFile(file, {
           filename: file.name,
-          mimeType: file.type || 'image/png',
-          dataBase64: dataUrl,
           caption: caption || file.name,
           boardPrivacy,
-          authorProfileId: this.profileService.currentProfileId,
           folderPath: 'universe/timelines',
         })
         .subscribe({

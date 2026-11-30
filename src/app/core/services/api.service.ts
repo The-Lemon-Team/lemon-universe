@@ -478,6 +478,30 @@ export class ApiService {
     );
   }
 
+  uploadMediaFile(
+    file: Blob,
+    opts: {
+      filename?: string;
+      folderPath?: string;
+      caption?: string;
+      boardPrivacy?: BoardPrivacy;
+      tags?: string[];
+    } = {},
+  ): Observable<{ uploadedToHub: boolean; attachment: TimelineMediaAttachment }> {
+    const form = new FormData();
+    const resolvedName =
+      opts.filename || (file instanceof File ? file.name : 'upload.png');
+    form.append('file', file, resolvedName);
+    if (opts.folderPath) form.append('folderPath', opts.folderPath);
+    if (opts.caption) form.append('caption', opts.caption);
+    if (opts.boardPrivacy) form.append('boardPrivacy', opts.boardPrivacy);
+    if (opts.tags && opts.tags.length > 0) form.append('tags', opts.tags.join(','));
+    return this.http.post<{ uploadedToHub: boolean; attachment: TimelineMediaAttachment }>(
+      `${this.base}/media/upload`,
+      form,
+    );
+  }
+
   uploadSeasonsMedia(payload: {
     filename: string;
     mimeType: string;

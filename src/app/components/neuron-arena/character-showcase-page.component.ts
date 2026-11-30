@@ -155,24 +155,23 @@ export class CharacterShowcasePageComponent implements OnInit, OnDestroy {
     inputEl.value = '';
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        this.cropSourceUrl.set(reader.result);
-        this.cropFilename.set(file.name);
-        this.cropModalOpen.set(true);
-      }
-    };
-    reader.readAsDataURL(file);
+    const objectUrl = URL.createObjectURL(file);
+    this.cropSourceUrl.set(objectUrl);
+    this.cropFilename.set(file.name);
+    this.cropModalOpen.set(true);
   }
 
   openExistingAvatarCrop(avatarUrl: string): void {
     this.cropSourceUrl.set(avatarUrl);
-    this.cropFilename.set(`${this.actorId()}-avatar.png`);
+    this.cropFilename.set(`${this.actorId()}-avatar.webp`);
     this.cropModalOpen.set(true);
   }
 
   closeCropModal(): void {
+    const src = this.cropSourceUrl();
+    if (src?.startsWith('blob:')) {
+      URL.revokeObjectURL(src);
+    }
     this.cropModalOpen.set(false);
     this.cropSourceUrl.set(null);
   }
@@ -186,6 +185,7 @@ export class CharacterShowcasePageComponent implements OnInit, OnDestroy {
 
   async handleCroppedAvatar(payload: CroppedAvatarPayload): Promise<void> {
     await this.showcaseService.setAvatar(this.actorId(), {
+      file: payload.file,
       dataBase64: payload.dataBase64,
       filename: payload.filename,
       mimeType: payload.mimeType,

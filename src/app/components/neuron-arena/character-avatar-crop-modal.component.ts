@@ -11,7 +11,8 @@ import { FormsModule } from '@angular/forms';
 import { ModalOverlayDirective } from '../../core/directives/modal-overlay.directive';
 
 export interface CroppedAvatarPayload {
-  dataBase64: string;
+  file?: Blob;
+  dataBase64?: string;
   filename: string;
   mimeType: string;
 }
@@ -117,9 +118,9 @@ export class CharacterAvatarCropModalComponent {
     const img = this.loadedImage;
     if (!img) {
       this.confirmCrop.emit({
-        dataBase64: src,
-        filename: this.toPngFilename(this.sourceFilename()),
-        mimeType: 'image/png',
+        ...(src.startsWith('data:') ? { dataBase64: src } : {}),
+        filename: this.toWebpFilename(this.sourceFilename()),
+        mimeType: 'image/webp',
       });
       return;
     }
@@ -145,12 +146,26 @@ export class CharacterAvatarCropModalComponent {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
 
-    const dataBase64 = canvas.toDataURL('image/png');
-    this.confirmCrop.emit({
-      dataBase64,
-      filename: this.toPngFilename(this.sourceFilename()),
-      mimeType: 'image/png',
-    });
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          this.confirmCrop.emit({
+            file: blob,
+            filename: this.toWebpFilename(this.sourceFilename()),
+            mimeType: blob.type || 'image/webp',
+          });
+        } else {
+          const dataBase64 = canvas.toDataURL('image/png');
+          this.confirmCrop.emit({
+            dataBase64,
+            filename: this.toWebpFilename(this.sourceFilename(), 'png'),
+            mimeType: 'image/png',
+          });
+        }
+      },
+      'image/webp',
+      0.92,
+    );
   }
 
   onDismiss(): void {
@@ -177,8 +192,8 @@ export class CharacterAvatarCropModalComponent {
     this.isDragging.set(false);
   }
 
-  private toPngFilename(name: string): string {
+  private toWebpFilename(name: string, ext = 'webp'): string {
     const stem = (name || 'avatar').replace(/\.[^.]+$/, '');
-    return `${stem}-cropped.png`;
+    return `${stem}-cropped.${ext}`;
   }
 }

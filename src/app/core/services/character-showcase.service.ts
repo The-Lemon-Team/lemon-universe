@@ -16,6 +16,7 @@ import {
   UpsertActorSkillRequest,
 } from '../models/showcase.models';
 import { registerRealActorAvatar } from '../../components/neuron-arena/actor-avatar.component';
+import { ApiService } from './api.service';
 import { ProfileService } from './profile.service';
 
 const MAX_BATCH_BASE64_BYTES = 10 * 1024 * 1024;
@@ -23,6 +24,7 @@ const MAX_BATCH_BASE64_BYTES = 10 * 1024 * 1024;
 @Injectable({ providedIn: 'root' })
 export class CharacterShowcaseService {
   private readonly http = inject(HttpClient);
+  private readonly api = inject(ApiService);
   private readonly profile = inject(ProfileService);
   private readonly base = `${environment.apiUrl}/actors`;
 
@@ -94,16 +96,46 @@ export class CharacterShowcaseService {
     }
   }
 
+  private async prepareAssetPayload(
+    actorIdOrHandle: string,
+    item: CreateShowcaseAssetRequest,
+  ): Promise<CreateShowcaseAssetRequest> {
+    if (!item.file) {
+      const { file: _ignored, ...rest } = item;
+      return rest;
+    }
+
+    const res = await firstValueFrom(
+      this.api.uploadMediaFile(item.file, {
+        filename: item.filename || item.file.name,
+        folderPath: `universe/characters/${actorIdOrHandle}/showcase`,
+        caption: item.caption || item.title || item.file.name,
+        boardPrivacy: 'PUBLIC',
+        tags: ['showcase', `character:${actorIdOrHandle}`, `slot:${item.slot.toLowerCase()}`],
+      }),
+    );
+    const { file: _file, dataBase64: _b64, ...rest } = item;
+    return {
+      ...rest,
+      mediaAssetId: res.attachment.mediaAssetId ?? item.mediaAssetId,
+      url: res.attachment.url,
+      thumbnailUrl: res.attachment.thumbnailUrl || res.attachment.url,
+      filename: res.attachment.filename || item.filename || item.file.name,
+      mimeType: res.attachment.mimeType || item.mimeType || item.file.type,
+    };
+  }
+
   async addAsset(
     actorIdOrHandle: string,
     payload: CreateShowcaseAssetRequest,
   ): Promise<CharacterShowcaseAsset> {
     this.submitting.set(true);
     try {
+      const prepared = await this.prepareAssetPayload(actorIdOrHandle, payload);
       const created = await firstValueFrom(
         this.http.post<CharacterShowcaseAsset>(
           `${this.base}/${encodeURIComponent(actorIdOrHandle)}/showcase/assets`,
-          payload,
+          prepared,
           { headers: this.authHeaders() },
         ),
       );
@@ -128,7 +160,12 @@ export class CharacterShowcaseService {
     const uploaded: CharacterShowcaseAsset[] = [];
 
     try {
-      const chunks = this.chunkItemsByPayloadSize(items);
+      const preparedItems: CreateShowcaseAssetRequest[] = [];
+      for (const item of items) {
+        preparedItems.push(await this.prepareAssetPayload(actorIdOrHandle, item));
+      }
+
+      const chunks = this.chunkItemsByPayloadSize(preparedItems);
       for (const chunk of chunks) {
         const res = await firstValueFrom(
           this.http.post<CreateShowcaseAssetsBatchResponse>(
@@ -242,10 +279,18 @@ export class CharacterShowcaseService {
     this.submitting.set(true);
     this.error.set(null);
     try {
+      let body: SetCharacterAvatarRequest | FormData = payload;
+      if (payload.file) {
+        const form = new FormData();
+        form.append('file', payload.file, payload.filename || `${actorIdOrHandle}-avatar.webp`);
+        if (payload.mimeType) form.append('mimeType', payload.mimeType);
+        body = form;
+      }
+
       const res = await firstValueFrom(
         this.http.post<SetCharacterAvatarResponse>(
           `${this.base}/${encodeURIComponent(actorIdOrHandle)}/avatar`,
-          payload,
+          body,
           { headers: this.authHeaders() },
         ),
       );
