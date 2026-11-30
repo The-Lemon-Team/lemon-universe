@@ -7,10 +7,9 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { Observable, Subject } from 'rxjs';
-import type { ActorTaskMatchDto } from '../actors/actors-skills.dto';
-import type { ArenaTower } from '../actors/actors.seed';
-import { ActorsService } from '../actors/actors.service';
+import type { ActorTaskMatchDto, ArenaTower } from '@lemon/heroes-sdk';
 import { DatabaseService } from '../database/database.service';
+import { HeroesBridgeService } from '../heroes/heroes-bridge.service';
 import {
   CreateProposalDto,
   InspireProposalDto,
@@ -57,7 +56,7 @@ export class ProposalsService implements OnModuleInit {
 
   constructor(
     private readonly db: DatabaseService,
-    private readonly actorsService: ActorsService,
+    private readonly heroesBridge: HeroesBridgeService,
   ) {
     this.ensureMemorySeed();
   }
@@ -154,7 +153,7 @@ export class ProposalsService implements OnModuleInit {
     if (!clean) {
       throw new BadRequestException('Идентификатор персонажа обязателен.');
     }
-    const actor = await this.actorsService.findOne(clean);
+    const actor = await this.heroesBridge.findOne(clean);
     return {
       id: actor.id,
       name: actor.name,
@@ -495,7 +494,7 @@ export class ProposalsService implements OnModuleInit {
     ]
       .filter(Boolean)
       .join(' ');
-    const matches = await this.actorsService.matchForTask({
+    const matches = await this.heroesBridge.matchForTask({
       task: taskText,
       requiredConditions: proposal.requiredConditions,
       tower: proposal.targetTowers[0],

@@ -136,10 +136,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     `);
 
     await this.pool.query(`
-      ALTER TABLE arena_actors
-        ADD COLUMN IF NOT EXISTS voice_pitch DOUBLE PRECISION NOT NULL DEFAULT 1.0,
-        ADD COLUMN IF NOT EXISTS voice_rate DOUBLE PRECISION NOT NULL DEFAULT 1.0,
-        ADD COLUMN IF NOT EXISTS voices_count INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE timeline_notes
+        DROP CONSTRAINT IF EXISTS timeline_notes_actor_id_fkey;
     `);
 
     await this.pool.query(`

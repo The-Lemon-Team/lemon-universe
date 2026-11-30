@@ -15,6 +15,7 @@
     "test": "nest build && tsx --test test/*.test.ts"
   },
   "dependencies": {
+    "@lemon/heroes-sdk": "file:../../lemon-heroes/packages/heroes-sdk",
     "@lemon/media-hub-neurons": "file:../../lemon-actions/packages/lemon-media-hub-neurons",
     "@lemon/seasons-neurons": "file:../../lemon-actions/packages/lemon-seasons-neurons",
     "@nestjs/common": "^10.4.0",

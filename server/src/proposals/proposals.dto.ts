@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { ArenaTower } from '../actors/actors.seed';
+import type { ArenaTower } from '@lemon/heroes-sdk';
 import type { ProposalCurrency, ProposalStatus } from './proposals.types';
 
 export class CreateProposalDto {

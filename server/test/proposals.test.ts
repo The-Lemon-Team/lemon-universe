@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { ActorsService } from '../src/actors/actors.service';
+import { HeroesBridgeService } from '../src/heroes/heroes-bridge.service';
 import { ProposalsService } from '../src/proposals/proposals.service';
 
 function createOfflineDb() {
@@ -14,8 +14,8 @@ function createOfflineDb() {
 
 function createService() {
   const db = createOfflineDb();
-  const actors = new ActorsService(db);
-  return new ProposalsService(db, actors);
+  const heroes = new HeroesBridgeService();
+  return new ProposalsService(db, heroes);
 }
 
 test('ProposalsService seeds initial vibe-roomer proposal and filters by tower/projectKey', async () => {

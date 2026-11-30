@@ -6,9 +6,8 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { ActorsShowcaseService } from '../actors/actors-showcase.service';
-import { ActorsService } from '../actors/actors.service';
 import { DatabaseService } from '../database/database.service';
+import { HeroesBridgeService } from '../heroes/heroes-bridge.service';
 import { SeasonsBridgeService, TimelineBoardSyncTarget } from '../seasons/seasons-bridge.service';
 import {
   BoardAccessContext,
@@ -119,8 +118,7 @@ export class TimelinesService {
   constructor(
     private readonly db: DatabaseService,
     private readonly seasonsBridge: SeasonsBridgeService,
-    @Optional() private readonly actorsService?: ActorsService,
-    @Optional() private readonly actorsShowcaseService?: ActorsShowcaseService,
+    @Optional() private readonly heroesBridge?: HeroesBridgeService,
   ) {}
 
   resolveProfileId(headerProfileId?: string, queryProfileId?: string): string {
@@ -177,9 +175,9 @@ export class TimelinesService {
     actorTitle: string;
   }> {
     let canonical: any = null;
-    if (this.actorsService && actorId) {
+    if (this.heroesBridge && actorId) {
       try {
-        canonical = await this.actorsService.findOne(actorId);
+        canonical = await this.heroesBridge.findOne(actorId);
       } catch {
         canonical = null;
       }
@@ -1090,9 +1088,7 @@ export class TimelinesService {
       : [];
     const resolvedByIds =
       requestedAssetIds.length > 0
-        ? await (this.actorsShowcaseService
-            ? this.actorsShowcaseService.resolveAttachmentsByAssetIds(requestedAssetIds, { trackUsage: true })
-            : this.seasonsBridge.resolveMediaHubAttachments(requestedAssetIds, { trackUsage: true }))
+        ? await this.seasonsBridge.resolveMediaHubAttachments(requestedAssetIds, { trackUsage: true })
         : [];
     const mediaAttachments = [...explicitAttachments, ...resolvedByIds];
     const noteVisibility = board.privacy === 'PUBLIC' ? note.visibility || 'PUBLIC' : 'PRIVATE';

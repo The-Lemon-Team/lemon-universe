@@ -1,10 +1,10 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { ActorsModule } from './actors/actors.module';
 import { AuthContextMiddleware } from './auth/auth-context.middleware';
 import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './database/database.module';
 import { FlowsModule } from './flows/flows.module';
 import { HealthController } from './health/health.controller';
+import { HeroesBridgeModule } from './heroes/heroes-bridge.module';
 import { McpModule } from './mcp/mcp.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { ProposalsModule } from './proposals/proposals.module';
@@ -15,7 +15,7 @@ import { TimelinesModule } from './timelines/timelines.module';
   imports: [
     DatabaseModule,
     AuthModule,
-    ActorsModule,
+    HeroesBridgeModule,
     ProfilesModule,
     FlowsModule,
     ProposalsModule,

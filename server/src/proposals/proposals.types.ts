@@ -1,4 +1,4 @@
-import type { ArenaTower } from '../actors/actors.seed';
+import type { ArenaTower } from '@lemon/heroes-sdk';
 
 export type ProposalStatus =
   | 'DRAFT'

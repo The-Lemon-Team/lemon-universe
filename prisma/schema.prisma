@@ -74,7 +74,6 @@ model Profile {
 
   folders       Folder[]
   flows         Flow[]
-  actors        ArenaActor[]
   notes         TimelineNote[]
   ownedBoards   TimelineBoard[]       @relation("BoardOwner")
   boardMembers  TimelineBoardMember[] @relation("BoardMemberProfile")
@@ -211,66 +210,6 @@ model FlowBufferItem {
   @@map("flow_buffer_items")
 }
 
-model ArenaActor {
-  id                String   @id
-  handle            String   @unique
-  flowId            String?  @map("flow_id")
-  ownerProfileId    String?  @map("owner_profile_id") @db.Uuid
-  name              String
-  title             String
-  category          String
-  categoryLabel     String   @map("category_label")
-  avatarIcon        String   @map("avatar_icon")
-  avatarImageUrl    String?  @map("avatar_image_url")
-  accentColor       String   @map("accent_color")
-  rankLabel         String   @map("rank_label")
-  quote             String
-  paradoxPhilosophy String   @map("paradox_philosophy")
-  favoriteDesire    String   @map("favorite_desire")
-  affinities        String[] @default([])
-  skills            Json     @default("[]")
-  traits            Json     @default("{}")
-  sampleVoices      Json     @default("{}") @map("sample_voices")
-  isLead            Boolean  @default(false) @map("is_lead")
-  createdAt         DateTime @default(now()) @map("created_at")
-
-  ownerProfile   Profile?                 @relation(fields: [ownerProfileId], references: [id], onDelete: SetNull)
-  notes          TimelineNote[]
-  showcaseAssets CharacterShowcaseAsset[]
-
-  @@map("arena_actors")
-}
-
-model CharacterShowcaseAsset {
-  id            String   @id
-  actorId       String   @map("actor_id")
-  mediaAssetId  String?  @map("media_asset_id")
-  slot          String   @default("GALLERY")
-  intent        String   @default("showcase")
-  vectorTag     String?  @map("vector_tag")
-  title         String?
-  caption       String?
-  url           String
-  thumbnailUrl  String?  @map("thumbnail_url")
-  filename      String?
-  mimeType      String?  @map("mime_type")
-  sourceAssetId String?  @map("source_asset_id")
-  style         String?
-  prompt        String?
-  tags          String[] @default([])
-  visibility    String   @default("PUBLIC")
-  isFeatured    Boolean  @default(false) @map("is_featured")
-  sortOrder     Int      @default(0) @map("sort_order")
-  usageCount    Int      @default(0) @map("usage_count")
-  createdAt     DateTime @default(now()) @map("created_at")
-
-  actor ArenaActor @relation(fields: [actorId], references: [id], onDelete: Cascade)
-
-  @@index([actorId, slot])
-  @@index([actorId, isFeatured])
-  @@map("character_showcase_assets")
-}
-
 model TimelineBoard {
   id                String            @id
   slug              String            @unique
@@ -370,7 +309,6 @@ model TimelineNote {
   createdAt            DateTime @default(now()) @map("created_at")
 
   board         TimelineBoard       @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  actor         ArenaActor?         @relation(fields: [actorId], references: [id], onDelete: Restrict)
   authorProfile Profile?            @relation(fields: [authorProfileId], references: [id], onDelete: SetNull)
   outgoingLinks TimelineCrossLink[] @relation("SourceNoteLinks")
   incomingLinks TimelineCrossLink[] @relation("TargetNoteLinks")

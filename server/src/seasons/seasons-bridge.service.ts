@@ -983,7 +983,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     return attachments;
   }
 
-  /** Migrates existing inline base64 data URLs in PostgreSQL (`arena_actors`, `character_showcase_assets`, `timeline_notes`) to Media Hub. */
+  /** Migrates existing inline base64 data URLs in PostgreSQL (`timeline_notes`) to Media Hub. */
   async migrateBase64MediaToHub(): Promise<MediaMigrationReport> {
     const report: MediaMigrationReport = {
       migratedActors: 0,
@@ -992,96 +992,6 @@ export class SeasonsBridgeService implements OnModuleDestroy {
       failed: 0,
       details: [],
     };
-
-    try {
-      const { rows: actorRows } = await this.db.query<{ id: string; name: string; avatarImageUrl: string }>(
-        `SELECT id, name, avatar_image_url AS "avatarImageUrl" FROM arena_actors WHERE avatar_image_url LIKE 'data:%'`,
-      );
-      for (const row of actorRows) {
-        try {
-          const mimeMatch = row.avatarImageUrl.match(/^data:([^;]+);base64,/i);
-          const mimeType = mimeMatch?.[1] || 'image/webp';
-          const ext = this.extensionForMime(mimeType, 'avatar.webp').replace(/^\./, '');
-          const uploadRes = await this.uploadMediaAttachment({
-            filename: `${row.id}-avatar.${ext}`,
-            mimeType,
-            dataBase64: row.avatarImageUrl,
-            caption: `${row.name} · Real Avatar`,
-            boardPrivacy: 'PUBLIC',
-            folderPath: `universe/characters/${row.id}/avatar`,
-            tags: [`character:${row.id}`, 'real-avatar', 'migrated-from-base64'],
-          });
-          await this.db.query(`UPDATE arena_actors SET avatar_image_url = $2 WHERE id = $1`, [
-            row.id,
-            uploadRes.attachment.url,
-          ]);
-          report.migratedActors += 1;
-          report.details.push(`actor:${row.id} -> ${uploadRes.attachment.url}`);
-        } catch (err) {
-          report.failed += 1;
-          report.details.push(`actor:${row.id} FAILED: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-    } catch (err) {
-      report.details.push(`actors scan skipped: ${err instanceof Error ? err.message : String(err)}`);
-    }
-
-    try {
-      const { rows: assetRows } = await this.db.query<{
-        id: string;
-        actorId: string;
-        slot: string;
-        title: string;
-        filename: string | null;
-        mimeType: string | null;
-        url: string;
-        thumbnailUrl: string | null;
-        visibility: string;
-        tags: string[] | null;
-      }>(
-        `SELECT id, actor_id AS "actorId", slot, title, filename, mime_type AS "mimeType",
-                url, thumbnail_url AS "thumbnailUrl", visibility, tags
-         FROM character_showcase_assets
-         WHERE url LIKE 'data:%' OR thumbnail_url LIKE 'data:%'`,
-      );
-      for (const row of assetRows) {
-        try {
-          const sourceData = this.isDataUrl(row.url) ? row.url : row.thumbnailUrl || '';
-          if (!this.isDataUrl(sourceData)) continue;
-          const mimeMatch = sourceData.match(/^data:([^;]+);base64,/i);
-          const mimeType = mimeMatch?.[1] || row.mimeType || 'image/jpeg';
-          const ext = this.extensionForMime(mimeType, row.filename || 'asset.jpg').replace(/^\./, '');
-          const uploadRes = await this.uploadMediaAttachment({
-            filename: row.filename || `${row.id}.${ext}`,
-            mimeType,
-            dataBase64: sourceData,
-            caption: row.title,
-            boardPrivacy: row.visibility === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC',
-            folderPath: `universe/characters/${row.actorId}/showcase`,
-            tags: [...(row.tags || []), 'migrated-from-base64'],
-          });
-          await this.db.query(
-            `UPDATE character_showcase_assets
-             SET url = $2, thumbnail_url = $3, media_asset_id = COALESCE($4, media_asset_id), mime_type = $5
-             WHERE id = $1`,
-            [
-              row.id,
-              uploadRes.attachment.url,
-              uploadRes.attachment.thumbnailUrl || uploadRes.attachment.url,
-              uploadRes.attachment.mediaAssetId || null,
-              uploadRes.attachment.mimeType || mimeType,
-            ],
-          );
-          report.migratedAssets += 1;
-          report.details.push(`asset:${row.id} -> ${uploadRes.attachment.url}`);
-        } catch (err) {
-          report.failed += 1;
-          report.details.push(`asset:${row.id} FAILED: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-    } catch (err) {
-      report.details.push(`assets scan skipped: ${err instanceof Error ? err.message : String(err)}`);
-    }
 
     try {
       const { rows: noteRows } = await this.db.query<{

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { ActorsService } from '../src/actors/actors.service';
+import { HeroesBridgeService } from '../src/heroes/heroes-bridge.service';
 import { TimelinesService } from '../src/timelines/timelines.service';
 
 const OWNER_ID = '1f3e6a64-721c-4d1d-8d52-6c3f4e30d30b';
@@ -53,13 +53,9 @@ function createMockService(opts: {
     ensureBoardTopology: async () => {},
   };
 
-  const actorsService = new ActorsService({
-    query: async () => {
-      throw new Error('DB offline');
-    },
-  } as any);
+  const heroesBridge = new HeroesBridgeService();
 
-  const service = new TimelinesService(db as any, seasonsBridge as any, actorsService);
+  const service = new TimelinesService(db as any, seasonsBridge as any, heroesBridge);
   return { service, capture };
 }
 

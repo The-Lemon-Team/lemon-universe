@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { ActorsModule } from '../actors/actors.module';
+import { HeroesBridgeModule } from '../heroes/heroes-bridge.module';
 import { ProposalsController } from './proposals.controller';
 import { ProposalsService } from './proposals.service';
 
 @Module({
-  imports: [ActorsModule],
+  imports: [HeroesBridgeModule],
   controllers: [ProposalsController],
   providers: [ProposalsService],
   exports: [ProposalsService],
