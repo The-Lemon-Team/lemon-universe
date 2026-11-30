@@ -7,6 +7,7 @@ import { NeuronArenaService } from '../core/services/neuron-arena.service';
 import { PartyRealtimeService } from '../core/services/party-realtime.service';
 import { ThemeService } from '../core/services/theme.service';
 import { PartySoundService } from './party-sound.service';
+import { environment } from '../../environments/environment';
 
 @Component({
   selector: 'app-party-game-shell',
@@ -27,6 +28,7 @@ export class PartyGameShellComponent {
   protected readonly realtime = inject(PartyRealtimeService);
   protected readonly sound = inject(PartySoundService);
   protected readonly theme = inject(ThemeService);
+  protected readonly heroesWebUrl = environment.heroesWebUrl;
 
   protected readonly isRoomMenuOpen = signal(false);
 

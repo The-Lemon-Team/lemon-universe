@@ -29,7 +29,7 @@ describe('PartyGameHomeComponent', () => {
     expect(links).toContain('/party/field');
     expect(links).toContain('/party/cloud');
     expect(links).toContain('/party/cards');
-    expect(links).toContain('/party/heroes');
+    expect(links.some((l) => l?.includes(':4250/heroes'))).toBeTrue();
     expect(links).toContain('/party/chronicle');
     expect(links).toContain('/party/roulette');
   });

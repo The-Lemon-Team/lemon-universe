@@ -24,10 +24,6 @@ export const routes: Routes = [
     pathMatch: 'full',
   },
   {
-    path: 'arena/heroes',
-    redirectTo: 'party/heroes',
-  },
-  {
     path: 'roulette',
     redirectTo: 'party/roulette',
   },

@@ -7,6 +7,7 @@ import { ActorAvatarComponent } from './actor-avatar.component';
 import { ArenaCombineViewComponent } from './arena-combine-view.component';
 import { getAccentPillClasses } from './arena-ui.utils';
 import { ArenaVersusViewComponent } from './arena-versus-view.component';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-arena-field',
@@ -24,6 +25,7 @@ import { ArenaVersusViewComponent } from './arena-versus-view.component';
 export class ArenaFieldComponent {
   protected readonly arena = inject(NeuronArenaService);
   protected readonly getAccentPillClasses = getAccentPillClasses;
+  protected readonly heroesWebUrl = environment.heroesWebUrl;
   private readonly router = inject(Router);
 
   readonly gameSubMode = signal<ArenaGameSubMode>('COMBINE');

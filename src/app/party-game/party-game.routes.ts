@@ -32,22 +32,6 @@ export const partyGameRoutes: Routes = [
     title: 'Карточки Желаний | Lemon Universe',
   },
   {
-    path: 'heroes',
-    loadComponent: () =>
-      import('../components/neuron-arena/arena-heroes.component').then(
-        (m) => m.ArenaHeroesComponent,
-      ),
-    title: 'Персонажи | Lemon Universe',
-  },
-  {
-    path: 'heroes/:actorId',
-    loadComponent: () =>
-      import('../components/neuron-arena/character-showcase-page.component').then(
-        (m) => m.CharacterShowcasePageComponent,
-      ),
-    title: 'Витрина Персонажа · Character Showcase | Lemon Universe',
-  },
-  {
     path: 'chronicle',
     loadComponent: () =>
       import('../components/neuron-arena/party-chronicle.component').then(

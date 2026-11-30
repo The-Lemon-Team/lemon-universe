@@ -284,19 +284,21 @@
                 </span>
               </a>
 
-              <!-- 5. Персонажи -->
+              <!-- 5. Персонажи (внешний сервис Lemon Heroes) -->
               <a
-                routerLink="/party/heroes"
-                routerLinkActive="bg-primary text-on-primary shadow-xs font-bold"
+                [href]="heroesWebUrl + '/heroes'"
+                target="_blank"
+                rel="noopener noreferrer"
                 class="px-3 py-1.5 rounded-xl font-label-ui text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors inline-flex items-center gap-1.5 flex-shrink-0 no-underline cursor-pointer"
               >
                 <span class="material-symbols-rounded text-base">diversity_3</span>
-                <span>Персонажи (30 героев)</span>
+                <span>Lemon Heroes (30 героев)</span>
                 <span
                   class="font-label-code-sm text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container-high text-on-surface-variant font-bold"
                 >
                   {{ ((arena.actors$ | async) ?? []).length }}
                 </span>
+                <span class="material-symbols-rounded text-xs opacity-70">open_in_new</span>
               </a>
 
               <!-- 6. Хроника Войсов -->
@@ -370,7 +372,7 @@
             <a routerLink="/party" class="hover:underline text-on-surface">Главное Меню</a>
             <a routerLink="/party/field" class="hover:underline text-on-surface">Игровое Поле</a>
             <a routerLink="/party/roulette" class="hover:underline text-on-surface">Колесо Фортуны</a>
-            <a routerLink="/party/heroes" class="hover:underline text-on-surface">Герои</a>
+            <a [href]="heroesWebUrl + '/heroes'" target="_blank" rel="noopener noreferrer" class="hover:underline text-on-surface">Lemon Heroes ↗</a>
             <a routerLink="/core" class="hover:underline text-primary font-semibold">Lemon Portal</a>
           </div>
         </div>

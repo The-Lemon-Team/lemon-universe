@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { ActorTaskMatch } from '../core/models/flow.models';
 import { SKILL_CATEGORY_META } from '../core/services/actor-skills.defaults';
+import { environment } from '../../environments/environment';
 
 export interface HeroAppointmentDraft {
   actorId: string;
@@ -16,7 +16,7 @@ export interface HeroAppointmentDraft {
 @Component({
   selector: 'app-proposal-hero-appoint-panel',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './proposal-hero-appoint-panel.component.html',
 })
@@ -30,6 +30,7 @@ export class ProposalHeroAppointPanelComponent {
   readonly closePanel = output<void>();
 
   protected readonly skillCategoryMeta = SKILL_CATEGORY_META;
+  protected readonly heroesWebUrl = environment.heroesWebUrl;
   readonly drafts = signal<Record<string, HeroAppointmentDraft>>({});
 
   constructor() {

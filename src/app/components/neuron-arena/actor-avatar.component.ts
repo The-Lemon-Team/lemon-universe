@@ -1,32 +1,16 @@
 import { ChangeDetectionStrategy, Component, Input, inject, signal } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { ACTOR_AVATARS_PART_1 } from './actor-avatars-1.svg';
-import { ACTOR_AVATARS_PART_2, DEFAULT_ACTOR_AVATAR_SVG } from './actor-avatars-2.svg';
-
-const ALL_AVATARS: Record<string, string> = {
-  ...ACTOR_AVATARS_PART_1,
-  ...ACTOR_AVATARS_PART_2,
-};
+import {
+  buildHeroAvatarSvgMarkup,
+  registerRealHeroAvatar,
+  resolveHeroAvatarImageUrl,
+} from '@lemon/heroes-sdk';
+import { environment } from '../../../environments/environment';
 
 const SANITIZED_AVATAR_CACHE = new Map<string, SafeHtml>();
 
-/** Global registry mapping actor IDs / avatarIcon keys to real PNG/JPG image URLs. */
-const REAL_AVATAR_REGISTRY = new Map<string, string>([
-  ['alisa', '/avatars/alisa.png'],
-  ['actor-alisa', '/avatars/alisa.png'],
-]);
-
-const IMAGE_SOURCE_RE = /^(?:\/|https?:\/\/|data:image\/|blob:)|\.(?:png|jpe?g|webp|gif|avif)(?:[?#].*)?$/i;
-
 export function registerRealActorAvatar(keyOrId?: string | null, imageUrl?: string | null): void {
-  const key = keyOrId?.trim();
-  const url = imageUrl?.trim();
-  if (!key) return;
-  if (url) {
-    REAL_AVATAR_REGISTRY.set(key, url);
-  } else {
-    REAL_AVATAR_REGISTRY.delete(key);
-  }
+  registerRealHeroAvatar(keyOrId, imageUrl);
 }
 
 @Component({
@@ -72,13 +56,11 @@ export class ActorAvatarComponent {
   @Input() containerClass = 'w-12 h-12 rounded-2xl shadow-xs';
 
   get resolvedImageUrl(): string | null {
-    const explicit = this.imageUrl?.trim();
-    const rawAvatar = this.avatar?.trim();
-    const candidate =
-      (explicit && explicit) ||
-      (rawAvatar && IMAGE_SOURCE_RE.test(rawAvatar) ? rawAvatar : undefined) ||
-      (rawAvatar ? REAL_AVATAR_REGISTRY.get(rawAvatar) : undefined) ||
-      null;
+    const candidate = resolveHeroAvatarImageUrl({
+      imageUrl: this.imageUrl,
+      avatar: this.avatar,
+      heroesBaseUrl: environment.heroesWebUrl,
+    });
 
     if (!candidate || candidate === this.failedSrc()) {
       return null;
@@ -96,8 +78,7 @@ export class ActorAvatarComponent {
     if (cached) {
       return cached;
     }
-    const inner = ALL_AVATARS[key] ?? DEFAULT_ACTOR_AVATAR_SVG;
-    const svg = `<svg viewBox="0 0 100 100" class="w-full h-full block pointer-events-none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${key}">${inner}</svg>`;
+    const svg = buildHeroAvatarSvgMarkup(key);
     const sanitized = this.sanitizer.bypassSecurityTrustHtml(svg);
     SANITIZED_AVATAR_CACHE.set(key, sanitized);
     return sanitized;

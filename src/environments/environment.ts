@@ -7,4 +7,6 @@ const useRelativeProxy = isBrowser && (port === '' || port === '80' || port === 
 
 export const environment = {
   apiUrl: useRelativeProxy ? '/api' : `http://${host}:3000/api`,
+  heroesWebUrl: `http://${host}:4250`,
+  heroesApiUrl: `http://${host}:3050/api`,
 };

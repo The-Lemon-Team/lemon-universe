@@ -1,6 +1,11 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, catchError, of } from 'rxjs';
+import {
+  ACTORS_SEED,
+  filterHeroCards,
+  matchHeroesForTask,
+} from '@lemon/heroes-sdk';
 import { environment } from '../../../environments/environment';
 import {
   ActorSkill,
@@ -34,6 +39,7 @@ import {
 export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiUrl;
+  private readonly heroesBase = environment.heroesApiUrl;
   private readonly projectSlug = 'lemon-universe';
 
   private profileHeaders(profileId?: string | null): HttpHeaders {
@@ -61,11 +67,32 @@ export class ApiService {
     if (opts?.tower) params = params.set('tower', opts.tower);
     if (opts?.isLead !== undefined) params = params.set('isLead', String(opts.isLead));
     if (opts?.skill) params = params.set('skill', opts.skill);
-    return this.http.get<ArenaActorCard[]>(`${this.base}/actors`, { params });
+    return this.http.get<ArenaActorCard[]>(`${this.heroesBase}/heroes`, { params }).pipe(
+      catchError(() =>
+        of(
+          filterHeroCards(ACTORS_SEED, {
+            category: opts?.category,
+            search: opts?.search,
+            tower: opts?.tower as ArenaTower | undefined,
+            isLead: opts?.isLead,
+            skill: opts?.skill,
+          }) as unknown as ArenaActorCard[],
+        ),
+      ),
+    );
   }
 
   getActorById(idOrHandle: string): Observable<ArenaActorCard> {
-    return this.http.get<ArenaActorCard>(`${this.base}/actors/${encodeURIComponent(idOrHandle)}`);
+    return this.http
+      .get<ArenaActorCard>(`${this.heroesBase}/heroes/${encodeURIComponent(idOrHandle)}`)
+      .pipe(
+        catchError(() => {
+          const found =
+            ACTORS_SEED.find((a) => a.id === idOrHandle || a.handle === idOrHandle) ??
+            ACTORS_SEED[0];
+          return of(found as unknown as ArenaActorCard);
+        }),
+      );
   }
 
   matchActorsForTask(payload: {
@@ -75,7 +102,12 @@ export class ApiService {
     tower?: ArenaTower;
     limit?: number;
   }): Observable<ActorTaskMatch[]> {
-    return this.http.post<ActorTaskMatch[]>(`${this.base}/actors/match`, payload);
+    return this.http.post<ActorTaskMatch[]>(`${this.heroesBase}/heroes/match`, payload).pipe(
+      catchError(() => {
+        const matches = matchHeroesForTask(ACTORS_SEED, payload);
+        return of(matches as unknown as ActorTaskMatch[]);
+      }),
+    );
   }
 
   upsertActorSkill(
@@ -83,7 +115,7 @@ export class ApiService {
     payload: Partial<ActorSkill> & { name: string },
   ): Observable<{ actorId: string; skill: ActorSkill; skills: ActorSkill[] }> {
     return this.http.post<{ actorId: string; skill: ActorSkill; skills: ActorSkill[] }>(
-      `${this.base}/actors/${encodeURIComponent(idOrHandle)}/skills`,
+      `${this.heroesBase}/heroes/${encodeURIComponent(idOrHandle)}/skills`,
       payload,
     );
   }
@@ -93,7 +125,7 @@ export class ApiService {
     skillId: string,
   ): Observable<{ actorId: string; deleted: boolean; skills: ActorSkill[] }> {
     return this.http.delete<{ actorId: string; deleted: boolean; skills: ActorSkill[] }>(
-      `${this.base}/actors/${encodeURIComponent(idOrHandle)}/skills/${encodeURIComponent(skillId)}`,
+      `${this.heroesBase}/heroes/${encodeURIComponent(idOrHandle)}/skills/${encodeURIComponent(skillId)}`,
     );
   }
 

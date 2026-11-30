@@ -44,11 +44,13 @@
               <span>Реплика</span>
             </button>
             <a
-              routerLink="/party/heroes"
+              [href]="heroesWebUrl + '/heroes'"
+              target="_blank"
+              rel="noopener noreferrer"
               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary-container text-on-primary-container hover:brightness-105 font-label-ui text-xs font-bold transition-all shadow-xs"
             >
               <span class="material-symbols-rounded text-base">diversity_3</span>
-              <span>Ростер персонажей (30 героев) →</span>
+              <span>Lemon Heroes (30 героев) ↗</span>
             </a>
           </div>
         </section>

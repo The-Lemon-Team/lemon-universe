@@ -5,6 +5,7 @@ import { ActorAvatarComponent } from '../components/neuron-arena/actor-avatar.co
 import { NeuronArenaService } from '../core/services/neuron-arena.service';
 import { PartyRealtimeService } from '../core/services/party-realtime.service';
 import { PartySoundService } from './party-sound.service';
+import { environment } from '../../environments/environment';
 
 @Component({
   selector: 'app-party-game-home',
@@ -17,4 +18,5 @@ export class PartyGameHomeComponent {
   protected readonly arena = inject(NeuronArenaService);
   protected readonly realtime = inject(PartyRealtimeService);
   protected readonly sound = inject(PartySoundService);
+  protected readonly heroesWebUrl = environment.heroesWebUrl;
 }

@@ -48,10 +48,12 @@
                   {{ match.fitPercent }}% совпадение
                 </span>
                 <a
-                  [routerLink]="['/party/heroes', match.actor.id]"
+                  [href]="heroesWebUrl + '/heroes/' + match.actor.id"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   class="text-[10px] font-bold text-primary hover:underline no-underline"
                 >
-                  Портфолио →
+                  Портфолио ↗
                 </a>
               </div>
             </div>

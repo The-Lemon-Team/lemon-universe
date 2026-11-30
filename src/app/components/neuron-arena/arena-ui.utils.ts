@@ -1,22 +1,4 @@
 import { ArenaAccentColor, ArenaActorCard } from '../../core/models/flow.models';
-import { ShowcaseAssetSlot } from '../../core/models/showcase.models';
-
-export const SHOWCASE_SLOT_TABS: Array<{
-  id: 'ALL' | ShowcaseAssetSlot;
-  label: string;
-  icon: string;
-}> = [
-  { id: 'ALL', label: 'Все ассеты', icon: 'collections' },
-  { id: 'HERO_BANNER', label: 'Баннеры', icon: 'panorama' },
-  { id: 'ATTENTION_HOOK', label: 'Внимание', icon: 'campaign' },
-  { id: 'DECISION_CARD', label: 'Для ИИ-решений', icon: 'psychology' },
-  { id: 'VECTOR_EXAMPLE', label: 'Векторы', icon: 'alt_route' },
-  { id: 'GALLERY', label: 'Галерея', icon: 'photo_library' },
-];
-
-export function getShowcaseSlotLabel(slot: ShowcaseAssetSlot): string {
-  return SHOWCASE_SLOT_TABS.find((t) => t.id === slot)?.label ?? slot;
-}
 
 export function getAccentAvatarClasses(color: ArenaAccentColor, isHighlighted: boolean): string {
   if (isHighlighted) {

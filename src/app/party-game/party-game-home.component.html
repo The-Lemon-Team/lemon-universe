@@ -320,11 +320,13 @@
                 {{ ((arena.actors$ | async) ?? []).length }} героев с озвучкой
               </div>
               <a
-                routerLink="/party/heroes"
+                [href]="heroesWebUrl + '/heroes'"
+                target="_blank"
+                rel="noopener noreferrer"
                 class="px-4 py-2.5 rounded-xl bg-purple-600 text-white font-label-ui text-xs font-bold hover:brightness-105 active:scale-95 transition-all shadow-xs inline-flex items-center gap-1.5 no-underline cursor-pointer"
               >
-                <span>Смотреть Ростер</span>
-                <span class="material-symbols-rounded text-base group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                <span>Открыть Lemon Heroes</span>
+                <span class="material-symbols-rounded text-base group-hover:translate-x-1 transition-transform">open_in_new</span>
               </a>
             </div>
           </div>
@@ -492,10 +494,12 @@
               </button>
             }
             <a
-              routerLink="/party/heroes"
+              [href]="heroesWebUrl + '/heroes'"
+              target="_blank"
+              rel="noopener noreferrer"
               class="px-3.5 py-2 rounded-xl bg-primary-container text-on-primary-container font-label-ui text-xs font-bold hover:brightness-105 transition-all inline-flex items-center gap-1 no-underline"
             >
-              <span>Сменить →</span>
+              <span>Lemon Heroes ↗</span>
             </a>
           </div>
         </div>
