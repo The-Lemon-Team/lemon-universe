@@ -1,4 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import * as crypto from 'crypto';
+import * as fs from 'fs/promises';
+import * as path from 'path';
 import {
   MediaAsset,
   MediaIngestRequest,
@@ -63,6 +66,24 @@ export interface MediaUploadInputDto {
   tags?: string[];
 }
 
+export interface MediaBufferUploadInputDto {
+  filename: string;
+  mimeType?: string;
+  buffer: Buffer;
+  caption?: string;
+  boardPrivacy?: BoardPrivacy;
+  folderPath?: string;
+  tags?: string[];
+}
+
+export interface MediaMigrationReport {
+  migratedActors: number;
+  migratedAssets: number;
+  migratedNotes: number;
+  failed: number;
+  details: string[];
+}
+
 interface ResolvedAccountContext {
   seasonsUserId?: string;
   client: SeasonsApiClient;
@@ -71,11 +92,16 @@ interface ResolvedAccountContext {
 }
 
 @Injectable()
-export class SeasonsBridgeService {
+export class SeasonsBridgeService implements OnModuleDestroy {
   private readonly logger = new Logger(SeasonsBridgeService.name);
   public readonly seasonsUrl: string;
   public readonly mediaHubUrl: string;
   private readonly defaultSeasonsToken: string;
+  private readonly mediaHubApiKey?: string;
+  private readonly mediaHubUsername: string;
+  private readonly mediaHubPassword: string;
+  private readonly localMediaDir: string;
+  private mediaHubAuthInFlight: Promise<void> | null = null;
   private readonly defaultClient: SeasonsApiClient;
   private readonly defaultBridge: SeasonsCombinatorBridge;
   private readonly mediaAxon: MediaLifecycleAxon;
@@ -88,6 +114,10 @@ export class SeasonsBridgeService {
     this.defaultSeasonsToken =
       process.env.LEMON_SEASONS_TOKEN ||
       'lenta_adm_master_permanent_7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c';
+    this.mediaHubApiKey = process.env.LEMON_MEDIA_HUB_API_KEY?.trim() || undefined;
+    this.mediaHubUsername = process.env.LEMON_MEDIA_HUB_USERNAME?.trim() || 'admin';
+    this.mediaHubPassword = process.env.LEMON_MEDIA_HUB_PASSWORD?.trim() || 'lemon_admin_change_me';
+    this.localMediaDir = path.resolve(process.env.LEMON_MEDIA_LOCAL_DIR?.trim() || 'uploads/media');
 
     this.defaultClient = new SeasonsApiClient({
       baseUrl: this.seasonsUrl,
@@ -103,8 +133,8 @@ export class SeasonsBridgeService {
 
     this.mediaAxon = new MediaLifecycleAxon({
       baseUrl: this.mediaHubUrl,
-      token: process.env.LEMON_MEDIA_HUB_TOKEN || this.defaultSeasonsToken,
-      apiKey: process.env.LEMON_MEDIA_HUB_API_KEY,
+      token: process.env.LEMON_MEDIA_HUB_TOKEN?.trim() || undefined,
+      apiKey: this.mediaHubApiKey,
       folderPath: 'universe/timelines',
       autoConnectSse: false,
     });
@@ -114,6 +144,60 @@ export class SeasonsBridgeService {
       mediaAxon: this.mediaAxon,
       defaultFolderPath: 'universe/timelines',
     });
+  }
+
+  onModuleDestroy(): void {
+    this.mediaAxon.stop();
+  }
+
+  isDataUrl(value?: string | null): boolean {
+    return typeof value === 'string' && /^data:[^;]+;base64,/i.test(value.trim());
+  }
+
+  /** Rewrites internal Media Hub URLs (e.g. host.docker.internal:3005) to browser-safe relative `/api/media/...` paths. */
+  normalizeMediaUrl(rawUrl?: string | null): string {
+    const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+    if (!trimmed) return '';
+    if (trimmed.startsWith('/api/media/')) return trimmed;
+
+    const match = trimmed.match(/^https?:\/\/[^/]+(\/api\/media\/.*)$/i);
+    if (match) {
+      return match[1];
+    }
+    return trimmed;
+  }
+
+  getMediaHubAuthHeaders(): Record<string, string> {
+    return this.mediaAxon.apiClient.getAuthHeaders();
+  }
+
+  getLocalMediaFilePath(filename: string): string {
+    const safeName = path.basename(filename);
+    return path.join(this.localMediaDir, safeName);
+  }
+
+  async ensureMediaHubAuth(forceRefresh = false): Promise<void> {
+    const headers = this.mediaAxon.apiClient.getAuthHeaders();
+    if (!forceRefresh && (headers['X-Media-Api-Key'] || headers.Authorization)) {
+      return;
+    }
+    if (this.mediaHubAuthInFlight) {
+      return this.mediaHubAuthInFlight;
+    }
+
+    this.mediaHubAuthInFlight = (async () => {
+      try {
+        await this.mediaAxon.apiClient.loginAdmin(this.mediaHubUsername, this.mediaHubPassword);
+      } catch (err) {
+        this.logger.warn(
+          `Media Hub admin login skipped: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      } finally {
+        this.mediaHubAuthInFlight = null;
+      }
+    })();
+
+    return this.mediaHubAuthInFlight;
   }
 
   async resolveAccountId(profileId?: string | null): Promise<string | undefined> {
@@ -379,26 +463,80 @@ export class SeasonsBridgeService {
     }
   }
 
-  async uploadMediaAttachment(input: MediaUploadInputDto): Promise<{
+  private extensionForMime(mimeType: string, fallbackName: string): string {
+    const cleanMime = mimeType.toLowerCase();
+    if (cleanMime.includes('webp')) return '.webp';
+    if (cleanMime.includes('jpeg') || cleanMime.includes('jpg')) return '.jpg';
+    if (cleanMime.includes('png')) return '.png';
+    if (cleanMime.includes('gif')) return '.gif';
+    if (cleanMime.includes('svg')) return '.svg';
+    const ext = path.extname(fallbackName);
+    return ext || '.bin';
+  }
+
+  private async saveLocalMediaFallback(
+    buffer: Buffer,
+    filename: string,
+    mimeType: string,
+    caption?: string,
+  ): Promise<NoteMediaAttachmentInput> {
+    await fs.mkdir(this.localMediaDir, { recursive: true });
+    const ext = this.extensionForMime(mimeType, filename);
+    const storedName = `${crypto.randomUUID()}${ext}`;
+    await fs.writeFile(path.join(this.localMediaDir, storedName), buffer);
+    const localUrl = `/api/media/local/${storedName}`;
+    return {
+      url: localUrl,
+      thumbnailUrl: localUrl,
+      filename,
+      mimeType,
+      sizeBytes: buffer.byteLength,
+      caption,
+      isMain: true,
+    };
+  }
+
+  private normalizeAttachmentUrls(attachment: NoteMediaAttachmentInput): NoteMediaAttachmentInput {
+    const url = this.normalizeMediaUrl(attachment.url);
+    const thumbnailUrl = attachment.thumbnailUrl ? this.normalizeMediaUrl(attachment.thumbnailUrl) : url;
+    return {
+      ...attachment,
+      url,
+      thumbnailUrl,
+    };
+  }
+
+  async uploadMediaBuffer(input: MediaBufferUploadInputDto): Promise<{
     uploadedToHub: boolean;
     attachment: NoteMediaAttachmentInput;
   }> {
-    const cleanBase64 = input.dataBase64.replace(/^data:[^;]+;base64,/, '');
-    const buffer = Buffer.from(cleanBase64, 'base64');
+    const mimeType = input.mimeType?.trim() || 'image/png';
     const visibility: MediaVisibility = input.boardPrivacy === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
+    const req: MediaIngestRequest = {
+      file: input.buffer,
+      filename: input.filename,
+      mimeType,
+      folderPath: input.folderPath || 'universe/timelines',
+      visibility,
+      title: input.caption || input.filename,
+      tags: ['lemon-universe', 'timelines', ...(input.tags || [])],
+    };
 
     try {
-      const req: MediaIngestRequest = {
-        file: buffer,
-        filename: input.filename,
-        mimeType: input.mimeType || 'image/png',
-        folderPath: input.folderPath || 'universe/timelines',
-        visibility,
-        title: input.caption || input.filename,
-        tags: ['lemon-universe', 'timelines', ...(input.tags || [])],
-      };
+      await this.ensureMediaHubAuth();
+      let ingested;
+      try {
+        ingested = await this.mediaAxon.addMedia(req);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/401|403|unauthorized/i.test(msg)) {
+          await this.ensureMediaHubAuth(true);
+          ingested = await this.mediaAxon.addMedia(req);
+        } else {
+          throw err;
+        }
+      }
 
-      const ingested = await this.mediaAxon.addMedia(req);
       let resolvedView: any;
       try {
         resolvedView = await this.mediaAxon.viewMedia({
@@ -409,36 +547,45 @@ export class SeasonsBridgeService {
         resolvedView = undefined;
       }
 
+      const rawAttachment = this.defaultSeasonsMediaAxon.toNoteAttachment(ingested.asset, {
+        isMain: true,
+        caption: input.caption,
+        resolvedView,
+      });
+
       return {
         uploadedToHub: true,
-        attachment: this.defaultSeasonsMediaAxon.toNoteAttachment(ingested.asset, {
-          isMain: true,
-          caption: input.caption,
-          resolvedView,
-        }),
+        attachment: this.normalizeAttachmentUrls(rawAttachment),
       };
     } catch (err) {
       this.logger.warn(
-        `Media Hub offline/unavailable, returning inline data attachment fallback: ${
+        `Media Hub offline/unavailable, saving to local disk storage instead of inline base64: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );
-      const dataUrl = input.dataBase64.startsWith('data:')
-        ? input.dataBase64
-        : `data:${input.mimeType || 'image/png'};base64,${cleanBase64}`;
       return {
         uploadedToHub: false,
-        attachment: {
-          url: dataUrl,
-          thumbnailUrl: dataUrl,
-          filename: input.filename,
-          mimeType: input.mimeType || 'image/png',
-          sizeBytes: buffer.byteLength,
-          caption: input.caption,
-          isMain: true,
-        },
+        attachment: await this.saveLocalMediaFallback(input.buffer, input.filename, mimeType, input.caption),
       };
     }
+  }
+
+  async uploadMediaAttachment(input: MediaUploadInputDto): Promise<{
+    uploadedToHub: boolean;
+    attachment: NoteMediaAttachmentInput;
+  }> {
+    const dataUrlMatch = input.dataBase64.match(/^data:([^;]+);base64,/i);
+    const cleanBase64 = input.dataBase64.replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    return this.uploadMediaBuffer({
+      buffer,
+      filename: input.filename,
+      mimeType: dataUrlMatch?.[1] || input.mimeType || 'image/png',
+      caption: input.caption,
+      boardPrivacy: input.boardPrivacy,
+      folderPath: input.folderPath,
+      tags: input.tags,
+    });
   }
 
   async syncTimelineNote(
@@ -775,20 +922,30 @@ export class SeasonsBridgeService {
     const limit = opts?.limit ?? 50;
 
     try {
+      await this.ensureMediaHubAuth();
+      const normalize = (items: MediaAsset[] | undefined): MediaAsset[] =>
+        Array.isArray(items)
+          ? items.map((item) => ({
+              ...item,
+              url: this.normalizeMediaUrl(item.url),
+              thumbnailUrl: item.thumbnailUrl ? this.normalizeMediaUrl(item.thumbnailUrl) : item.thumbnailUrl,
+            }))
+          : [];
+
       const byFolder = await this.mediaAxon.apiClient.listAssets({
         folderPath,
         ...(opts?.tag ? { tag: opts.tag } : {}),
         limit,
       });
       if (Array.isArray(byFolder?.items) && byFolder.items.length > 0) {
-        return byFolder.items;
+        return normalize(byFolder.items);
       }
 
       const byTag = await this.mediaAxon.apiClient.listAssets({
         tag: opts?.tag || `character:${cleanActorId}`,
         limit,
       });
-      return Array.isArray(byTag?.items) ? byTag.items : [];
+      return normalize(byTag?.items);
     } catch {
       return [];
     }
@@ -802,6 +959,7 @@ export class SeasonsBridgeService {
     const uniqueIds = Array.from(new Set(mediaAssetIds.map((id) => id.trim()).filter(Boolean)));
     if (uniqueIds.length === 0) return [];
 
+    await this.ensureMediaHubAuth();
     const attachments: NoteMediaAttachmentInput[] = [];
     for (let i = 0; i < uniqueIds.length; i++) {
       const assetId = uniqueIds[i];
@@ -811,16 +969,180 @@ export class SeasonsBridgeService {
           trackUsage: opts?.trackUsage ?? true,
         });
         attachments.push(
-          this.defaultSeasonsMediaAxon.toNoteAttachment(view.asset, {
-            isMain: i === 0,
-            resolvedView: view,
-          }),
+          this.normalizeAttachmentUrls(
+            this.defaultSeasonsMediaAxon.toNoteAttachment(view.asset, {
+              isMain: i === 0,
+              resolvedView: view,
+            }),
+          ),
         );
       } catch {
         // Fallback: keep minimal reference when Media Hub is unreachable
       }
     }
     return attachments;
+  }
+
+  /** Migrates existing inline base64 data URLs in PostgreSQL (`arena_actors`, `character_showcase_assets`, `timeline_notes`) to Media Hub. */
+  async migrateBase64MediaToHub(): Promise<MediaMigrationReport> {
+    const report: MediaMigrationReport = {
+      migratedActors: 0,
+      migratedAssets: 0,
+      migratedNotes: 0,
+      failed: 0,
+      details: [],
+    };
+
+    try {
+      const { rows: actorRows } = await this.db.query<{ id: string; name: string; avatarImageUrl: string }>(
+        `SELECT id, name, avatar_image_url AS "avatarImageUrl" FROM arena_actors WHERE avatar_image_url LIKE 'data:%'`,
+      );
+      for (const row of actorRows) {
+        try {
+          const mimeMatch = row.avatarImageUrl.match(/^data:([^;]+);base64,/i);
+          const mimeType = mimeMatch?.[1] || 'image/webp';
+          const ext = this.extensionForMime(mimeType, 'avatar.webp').replace(/^\./, '');
+          const uploadRes = await this.uploadMediaAttachment({
+            filename: `${row.id}-avatar.${ext}`,
+            mimeType,
+            dataBase64: row.avatarImageUrl,
+            caption: `${row.name} · Real Avatar`,
+            boardPrivacy: 'PUBLIC',
+            folderPath: `universe/characters/${row.id}/avatar`,
+            tags: [`character:${row.id}`, 'real-avatar', 'migrated-from-base64'],
+          });
+          await this.db.query(`UPDATE arena_actors SET avatar_image_url = $2 WHERE id = $1`, [
+            row.id,
+            uploadRes.attachment.url,
+          ]);
+          report.migratedActors += 1;
+          report.details.push(`actor:${row.id} -> ${uploadRes.attachment.url}`);
+        } catch (err) {
+          report.failed += 1;
+          report.details.push(`actor:${row.id} FAILED: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    } catch (err) {
+      report.details.push(`actors scan skipped: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    try {
+      const { rows: assetRows } = await this.db.query<{
+        id: string;
+        actorId: string;
+        slot: string;
+        title: string;
+        filename: string | null;
+        mimeType: string | null;
+        url: string;
+        thumbnailUrl: string | null;
+        visibility: string;
+        tags: string[] | null;
+      }>(
+        `SELECT id, actor_id AS "actorId", slot, title, filename, mime_type AS "mimeType",
+                url, thumbnail_url AS "thumbnailUrl", visibility, tags
+         FROM character_showcase_assets
+         WHERE url LIKE 'data:%' OR thumbnail_url LIKE 'data:%'`,
+      );
+      for (const row of assetRows) {
+        try {
+          const sourceData = this.isDataUrl(row.url) ? row.url : row.thumbnailUrl || '';
+          if (!this.isDataUrl(sourceData)) continue;
+          const mimeMatch = sourceData.match(/^data:([^;]+);base64,/i);
+          const mimeType = mimeMatch?.[1] || row.mimeType || 'image/jpeg';
+          const ext = this.extensionForMime(mimeType, row.filename || 'asset.jpg').replace(/^\./, '');
+          const uploadRes = await this.uploadMediaAttachment({
+            filename: row.filename || `${row.id}.${ext}`,
+            mimeType,
+            dataBase64: sourceData,
+            caption: row.title,
+            boardPrivacy: row.visibility === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC',
+            folderPath: `universe/characters/${row.actorId}/showcase`,
+            tags: [...(row.tags || []), 'migrated-from-base64'],
+          });
+          await this.db.query(
+            `UPDATE character_showcase_assets
+             SET url = $2, thumbnail_url = $3, media_asset_id = COALESCE($4, media_asset_id), mime_type = $5
+             WHERE id = $1`,
+            [
+              row.id,
+              uploadRes.attachment.url,
+              uploadRes.attachment.thumbnailUrl || uploadRes.attachment.url,
+              uploadRes.attachment.mediaAssetId || null,
+              uploadRes.attachment.mimeType || mimeType,
+            ],
+          );
+          report.migratedAssets += 1;
+          report.details.push(`asset:${row.id} -> ${uploadRes.attachment.url}`);
+        } catch (err) {
+          report.failed += 1;
+          report.details.push(`asset:${row.id} FAILED: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    } catch (err) {
+      report.details.push(`assets scan skipped: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    try {
+      const { rows: noteRows } = await this.db.query<{
+        id: string;
+        boardId: string;
+        visibility: string;
+        mediaAttachments: any[];
+      }>(
+        `SELECT id, board_id AS "boardId", visibility, media_attachments AS "mediaAttachments"
+         FROM timeline_notes
+         WHERE media_attachments::text LIKE '%data:%'`,
+      );
+      for (const row of noteRows) {
+        try {
+          const attachments = Array.isArray(row.mediaAttachments) ? row.mediaAttachments : [];
+          let changed = false;
+          const nextAttachments: any[] = [];
+          for (let i = 0; i < attachments.length; i++) {
+            const att = attachments[i];
+            const dataUrl = this.isDataUrl(att?.url) ? att.url : this.isDataUrl(att?.thumbnailUrl) ? att.thumbnailUrl : null;
+            if (!dataUrl) {
+              nextAttachments.push(att);
+              continue;
+            }
+            const mimeMatch = dataUrl.match(/^data:([^;]+);base64,/i);
+            const mimeType = mimeMatch?.[1] || att?.mimeType || 'image/png';
+            const ext = this.extensionForMime(mimeType, att?.filename || 'attachment.png').replace(/^\./, '');
+            const uploadRes = await this.uploadMediaAttachment({
+              filename: att?.filename || `${row.id}-${i}.${ext}`,
+              mimeType,
+              dataBase64: dataUrl,
+              caption: att?.caption || att?.filename,
+              boardPrivacy: row.visibility === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC',
+              folderPath: 'universe/timelines',
+              tags: [`board:${row.boardId}`, 'migrated-from-base64'],
+            });
+            nextAttachments.push({
+              ...att,
+              ...uploadRes.attachment,
+              isMain: att?.isMain ?? i === 0,
+            });
+            changed = true;
+          }
+          if (changed) {
+            await this.db.query(`UPDATE timeline_notes SET media_attachments = $2::jsonb WHERE id = $1`, [
+              row.id,
+              JSON.stringify(nextAttachments),
+            ]);
+            report.migratedNotes += 1;
+            report.details.push(`note:${row.id} migrated`);
+          }
+        } catch (err) {
+          report.failed += 1;
+          report.details.push(`note:${row.id} FAILED: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    } catch (err) {
+      report.details.push(`notes scan skipped: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    return report;
   }
 
   /** Syncs a character worldview/vector note to the character's dedicated Lemon Seasons feed. */

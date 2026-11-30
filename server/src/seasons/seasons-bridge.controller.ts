@@ -49,4 +49,9 @@ export class SeasonsBridgeController {
   uploadMedia(@Body() payload: MediaUploadInputDto) {
     return this.seasonsBridge.uploadMediaAttachment(payload);
   }
+
+  @Post('media/migrate-base64')
+  migrateBase64Media() {
+    return this.seasonsBridge.migrateBase64MediaToHub();
+  }
 }

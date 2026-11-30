@@ -596,11 +596,14 @@ export class ActorsShowcaseService implements OnModuleInit {
     let mimeType = dto.mimeType?.trim() || null;
     let mediaAssetId = dto.mediaAssetId?.trim() || null;
 
-    if (dto.dataBase64?.trim()) {
+    const inlineDataUrl =
+      dto.dataBase64?.trim() || (url.startsWith('data:') ? url : '');
+
+    if (inlineDataUrl) {
       const uploadRes = await this.seasonsBridge.uploadMediaAttachment({
         filename: filename || `${actor.id}-${slot.toLowerCase()}-${Date.now()}.png`,
         mimeType: mimeType || 'image/png',
-        dataBase64: dto.dataBase64,
+        dataBase64: inlineDataUrl,
         caption: dto.caption || dto.title || `${actor.name} · ${slot}`,
         boardPrivacy: visibility,
         folderPath: `universe/characters/${actor.id}/showcase`,
@@ -1048,10 +1051,11 @@ export class ActorsShowcaseService implements OnModuleInit {
     return { note, seasonsSync };
   }
 
-  /** Sets a real PNG/JPG/WebP avatar image (supporting >620KB, up to 15MB) for a character. */
+  /** Sets a real PNG/JPG/WebP avatar image (supporting >620KB, up to 15MB) for a character via multipart file or dataBase64/url. */
   async setCharacterAvatar(
     idOrHandle: string,
     dto: SetCharacterAvatarDto,
+    file?: { originalname?: string; mimetype?: string; buffer: Buffer },
   ): Promise<{
     actorId: string;
     avatarImageUrl: string;
@@ -1062,18 +1066,28 @@ export class ActorsShowcaseService implements OnModuleInit {
     const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
     const maxBinaryBytes = 15 * 1024 * 1024; // 15 MB
 
-    let avatarImageUrl = dto.url?.trim() || '';
-    let mimeType = dto.mimeType?.trim().toLowerCase() || undefined;
+    let avatarImageUrl = dto?.url?.trim() || '';
+    let mimeType = dto?.mimeType?.trim().toLowerCase() || undefined;
     let sizeBytes: number | undefined;
 
-    if (dto.dataBase64?.trim()) {
-      const dataUrlMatch = dto.dataBase64.match(/^data:([^;]+);base64,/i);
-      const resolvedMime = (dataUrlMatch?.[1] || mimeType || 'image/png').toLowerCase();
+    const inlineData = dto?.dataBase64?.trim() || (avatarImageUrl.startsWith('data:') ? avatarImageUrl : '');
+
+    if (file?.buffer || inlineData) {
+      let resolvedMime = (file?.mimetype || mimeType || 'image/png').toLowerCase();
+      let buffer: Buffer;
+
+      if (file?.buffer) {
+        buffer = file.buffer;
+      } else {
+        const dataUrlMatch = inlineData.match(/^data:([^;]+);base64,/i);
+        resolvedMime = (dataUrlMatch?.[1] || mimeType || 'image/png').toLowerCase();
+        const cleanBase64 = inlineData.replace(/^data:[^;]+;base64,/, '');
+        buffer = Buffer.from(cleanBase64, 'base64');
+      }
+
       if (!allowedMimes.has(resolvedMime)) {
         throw new BadRequestException('Поддерживаются только PNG, JPG или WebP изображения для аватара.');
       }
-      const cleanBase64 = dto.dataBase64.replace(/^data:[^;]+;base64,/, '');
-      const buffer = Buffer.from(cleanBase64, 'base64');
       if (buffer.byteLength === 0) {
         throw new BadRequestException('Файл изображения пуст.');
       }
@@ -1082,19 +1096,27 @@ export class ActorsShowcaseService implements OnModuleInit {
       }
 
       const ext = resolvedMime === 'image/png' ? 'png' : resolvedMime === 'image/webp' ? 'webp' : 'jpg';
-      const uploadRes = await this.seasonsBridge.uploadMediaAttachment({
-        filename: dto.filename?.trim() || `${actor.id}-avatar.${ext}`,
+      const filename = file?.originalname?.trim() || dto?.filename?.trim() || `${actor.id}-avatar.${ext}`;
+      const uploadOptions = {
+        filename,
         mimeType: resolvedMime,
-        dataBase64: dto.dataBase64,
         caption: `${actor.name} · Real Avatar`,
-        boardPrivacy: 'PUBLIC',
+        boardPrivacy: 'PUBLIC' as const,
         folderPath: `universe/characters/${actor.id}/avatar`,
         tags: [`character:${actor.id}`, 'real-avatar', 'showcase'],
-      });
+      };
+      const uploadRes =
+        file?.buffer && typeof (this.seasonsBridge as any).uploadMediaBuffer === 'function'
+          ? await this.seasonsBridge.uploadMediaBuffer({ ...uploadOptions, buffer })
+          : await this.seasonsBridge.uploadMediaAttachment({
+              ...uploadOptions,
+              dataBase64: inlineData || `data:${resolvedMime};base64,${buffer.toString('base64')}`,
+            });
+
       avatarImageUrl = uploadRes.attachment.url;
       mimeType = resolvedMime;
       sizeBytes = buffer.byteLength;
-    } else if (dto.showcaseAssetId?.trim()) {
+    } else if (dto?.showcaseAssetId?.trim()) {
       const targetId = dto.showcaseAssetId.trim();
       const assets = await this.listStoredAssets(actor.id);
       const found = assets.find((a) => a.id === targetId || a.mediaAssetId === targetId);
@@ -1106,7 +1128,7 @@ export class ActorsShowcaseService implements OnModuleInit {
     }
 
     if (!avatarImageUrl) {
-      throw new BadRequestException('Передайте dataBase64 (PNG/JPG), url или showcaseAssetId.');
+      throw new BadRequestException('Передайте файл, dataBase64 (PNG/JPG/WebP), url или showcaseAssetId.');
     }
 
     await this.actorsService.setAvatarImageUrl(actor.id, avatarImageUrl);

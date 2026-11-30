@@ -10,8 +10,12 @@ import {
   Post,
   Query,
   ServiceUnavailableException,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
+import type { UploadedBinaryFile } from '../seasons/media.controller';
 import {
   CreateCharacterViewNoteDto,
   CreateShowcaseAssetDto,
@@ -206,17 +210,19 @@ export class ActorsController {
   }
 
   @Post(':idOrHandle/avatar')
-  @ApiOperation({ summary: 'Upload or assign a real PNG/JPG avatar image (supports >620KB, up to 15MB)' })
+  @ApiOperation({ summary: 'Upload or assign a real PNG/JPG/WebP avatar image (multipart file, dataBase64, url, or showcaseAssetId)' })
   @ApiParam({ name: 'idOrHandle' })
   @ApiBody({ type: SetCharacterAvatarDto })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 15 * 1024 * 1024 } }))
   setCharacterAvatar(
     @Param('idOrHandle') idOrHandle: string,
     @Body() dto: SetCharacterAvatarDto,
+    @UploadedFile() file?: UploadedBinaryFile,
   ) {
     if (!this.showcaseService) {
       throw new ServiceUnavailableException('Character Showcase service is unavailable.');
     }
-    return this.showcaseService.setCharacterAvatar(idOrHandle, dto);
+    return this.showcaseService.setCharacterAvatar(idOrHandle, dto, file);
   }
 
   @Delete(':idOrHandle/avatar')

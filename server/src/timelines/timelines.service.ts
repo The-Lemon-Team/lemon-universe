@@ -1080,7 +1080,11 @@ export class TimelinesService {
       resolvedProfileName = prof.rows[0]?.displayName || 'Пользователь';
     }
 
-    const explicitAttachments = Array.isArray(note.mediaAttachments) ? note.mediaAttachments : [];
+    const explicitAttachments = await this.sanitizeIncomingAttachments(
+      Array.isArray(note.mediaAttachments) ? note.mediaAttachments : [],
+      board.privacy,
+      board.id,
+    );
     const requestedAssetIds = Array.isArray(note.mediaAssetIds)
       ? note.mediaAssetIds.map((id: any) => String(id).trim()).filter(Boolean)
       : [];
@@ -1362,7 +1366,14 @@ export class TimelinesService {
         : dto.text !== undefined
           ? syncTagsOnTextEdit(existing.text || '', nextText || '', existing.tags || [])
           : existing.tags;
-    const nextMedia = dto.mediaAttachments !== undefined ? dto.mediaAttachments : existing.mediaAttachments;
+    const nextMedia =
+      dto.mediaAttachments !== undefined
+        ? await this.sanitizeIncomingAttachments(
+            Array.isArray(dto.mediaAttachments) ? dto.mediaAttachments : [],
+            board.privacy,
+            board.id,
+          )
+        : existing.mediaAttachments;
     const nextWeather = dto.weather !== undefined ? dto.weather : existing.weather;
     const nextWorldMoment = dto.worldMoment !== undefined ? dto.worldMoment : existing.worldMoment;
 
@@ -1836,5 +1847,41 @@ export class TimelinesService {
       summaryNote,
       crossLink,
     };
+  }
+
+  private async sanitizeIncomingAttachments(
+    attachments: any[],
+    boardPrivacy: BoardPrivacy,
+    boardId: string,
+  ): Promise<any[]> {
+    if (!Array.isArray(attachments) || attachments.length === 0) return [];
+    const result: any[] = [];
+    for (let i = 0; i < attachments.length; i++) {
+      const att = attachments[i];
+      if (!att || typeof att !== 'object') continue;
+      const rawUrl = typeof att.url === 'string' ? att.url.trim() : '';
+      const rawThumb = typeof att.thumbnailUrl === 'string' ? att.thumbnailUrl.trim() : '';
+      const dataUrl = rawUrl.startsWith('data:') ? rawUrl : rawThumb.startsWith('data:') ? rawThumb : '';
+
+      if (dataUrl && typeof (this.seasonsBridge as any).uploadMediaAttachment === 'function') {
+        const uploaded = await this.seasonsBridge.uploadMediaAttachment({
+          filename: att.filename || `note-media-${Date.now()}-${i}.png`,
+          mimeType: att.mimeType || 'image/png',
+          dataBase64: dataUrl,
+          caption: att.caption || att.filename,
+          boardPrivacy,
+          folderPath: 'universe/timelines',
+          tags: [`board:${boardId}`],
+        });
+        result.push({
+          ...att,
+          ...uploaded.attachment,
+          isMain: att.isMain ?? i === 0,
+        });
+      } else {
+        result.push(att);
+      }
+    }
+    return result;
   }
 }

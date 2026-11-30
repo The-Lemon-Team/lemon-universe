@@ -40,8 +40,14 @@ services:
       LEMON_SEASONS_URL: ${LEMON_SEASONS_URL:-http://host.docker.internal:3001}
       LEMON_MEDIA_HUB_URL: ${LEMON_MEDIA_HUB_URL:-http://host.docker.internal:3005}
       LEMON_SEASONS_TOKEN: ${LEMON_SEASONS_TOKEN:-lenta_adm_master_permanent_7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c}
+      LEMON_MEDIA_HUB_API_KEY: ${LEMON_MEDIA_HUB_API_KEY:-}
+      LEMON_MEDIA_HUB_USERNAME: ${LEMON_MEDIA_HUB_USERNAME:-admin}
+      LEMON_MEDIA_HUB_PASSWORD: ${LEMON_MEDIA_HUB_PASSWORD:-lemon_admin_change_me}
+      LEMON_MEDIA_LOCAL_DIR: ${LEMON_MEDIA_LOCAL_DIR:-/app/server/uploads/media}
       NO_PROXY: "localhost,127.0.0.1,postgres,host.docker.internal,192.168.1.100"
       no_proxy: "localhost,127.0.0.1,postgres,host.docker.internal,192.168.1.100"
+    volumes:
+      - lemon_universe_media:/app/server/uploads/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -97,3 +103,4 @@ services:
 
 volumes:
   lemon_universe_pgdata:
+  lemon_universe_media:

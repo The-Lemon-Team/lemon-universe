@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { ActorsService } from '../src/actors/actors.service';
 import { ActorsShowcaseService } from '../src/actors/actors-showcase.service';
 import { executeTimelinesMcpTool } from '../src/mcp/timelines-mcp.executor';
+import { SeasonsBridgeService } from '../src/seasons/seasons-bridge.service';
 
 function createOfflineDb() {
   return {
@@ -413,4 +417,75 @@ test('MCP supports character showcase avatar (set/delete), assets (add/batch/upd
     assetId: added.id,
   });
   assert.equal(delAsset.deleted, true);
+});
+
+test('ActorsShowcaseService ingests multipart avatar files and converts data: url inputs instead of storing base64', async () => {
+  const actors = new ActorsService(createOfflineDb());
+  const seasons = createFakeSeasonsBridge();
+  const showcase = new ActorsShowcaseService(createOfflineDb(), actors, seasons);
+
+  const avRes = await showcase.setCharacterAvatar(
+    'actor-alisa',
+    {},
+    {
+      originalname: 'alisa-crop.webp',
+      mimetype: 'image/webp',
+      buffer: Buffer.from('RIFFtestwebp'),
+    },
+  );
+  assert.equal(avRes.avatarImageUrl, 'https://media.test/alisa-uploaded.png');
+  assert.equal(seasons.uploaded.length, 1);
+
+  const dataUrlRes = await showcase.setCharacterAvatar('actor-alisa', {
+    url: 'data:image/png;base64,iVBORw0KGgo=',
+  });
+  assert.equal(dataUrlRes.avatarImageUrl, 'https://media.test/alisa-uploaded.png');
+  assert.equal(seasons.uploaded.length, 2);
+
+  const assetRes = await showcase.addAsset('actor-alisa', {
+    title: 'Inline Data URL Asset',
+    url: 'data:image/png;base64,iVBORw0KGgo=',
+  });
+  assert.equal(assetRes.url, 'https://media.test/alisa-uploaded.png');
+  assert.equal(seasons.uploaded.length, 3);
+});
+
+test('SeasonsBridgeService normalizes Media Hub URLs and saves local file fallback instead of base64 when hub is offline', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lemon-media-test-'));
+  const prevDir = process.env.LEMON_MEDIA_LOCAL_DIR;
+  const prevHub = process.env.LEMON_MEDIA_HUB_URL;
+  process.env.LEMON_MEDIA_LOCAL_DIR = tmpDir;
+  process.env.LEMON_MEDIA_HUB_URL = 'http://127.0.0.1:59999';
+
+  const bridge = new SeasonsBridgeService(createOfflineDb());
+  try {
+    assert.equal(
+      bridge.normalizeMediaUrl('http://host.docker.internal:3005/api/media/abc-123/file/original'),
+      '/api/media/abc-123/file/original',
+    );
+    assert.equal(
+      bridge.normalizeMediaUrl('http://127.0.0.1:3005/api/media/abc-123/file?exp=1&sig=2'),
+      '/api/media/abc-123/file?exp=1&sig=2',
+    );
+
+    const res = await bridge.uploadMediaAttachment({
+      filename: 'offline-test.png',
+      mimeType: 'image/png',
+      dataBase64: 'data:image/png;base64,iVBORw0KGgo=',
+    });
+    assert.equal(res.uploadedToHub, false);
+    assert.ok(res.attachment.url.startsWith('/api/media/local/'));
+    assert.ok(!res.attachment.url.startsWith('data:'));
+
+    const savedName = path.basename(res.attachment.url);
+    const stat = await fs.stat(path.join(tmpDir, savedName));
+    assert.ok(stat.size > 0);
+  } finally {
+    bridge.onModuleDestroy();
+    if (prevDir === undefined) delete process.env.LEMON_MEDIA_LOCAL_DIR;
+    else process.env.LEMON_MEDIA_LOCAL_DIR = prevDir;
+    if (prevHub === undefined) delete process.env.LEMON_MEDIA_HUB_URL;
+    else process.env.LEMON_MEDIA_HUB_URL = prevHub;
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
 });
