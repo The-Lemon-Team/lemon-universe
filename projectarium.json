@@ -64,6 +64,16 @@
       "description": "Database for TimeLines, Flows and Arena profiles"
     }
   ],
+  "internalApps": [
+    { "id": "universe:party-hub", "name": "Party Suite Hub", "route": "/party", "category": "hub" },
+    { "id": "universe:arena", "name": "Neuron Arena", "route": "/party/field", "category": "game" },
+    { "id": "universe:chrono-cloud", "name": "Chrono-Cloud", "route": "/party/cloud", "category": "game" },
+    { "id": "universe:desire-cards", "name": "Desire Cards Deck", "route": "/party/cards", "category": "game" },
+    { "id": "universe:voice-studio", "name": "Voice Studio & AI Dataset", "route": "/party/chronicle", "category": "game" },
+    { "id": "universe:roulette", "name": "Fortune Roulette", "route": "/party/roulette", "category": "game" },
+    { "id": "universe:timelines", "name": "TimeLines App", "route": "/timelines", "category": "productivity" },
+    { "id": "universe:proposals", "name": "Proposals Exchange", "route": "/proposals", "category": "governance" }
+  ],
   "context": {
     "domain": "Interactive TimeLines, Hero Flows & Party Games",
     "stack": [
