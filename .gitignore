@@ -35,3 +35,6 @@ Thumbs.db
 private/
 *.private.json
 public/*.private.json
+
+# Built output of local packages
+/packages/*/dist
