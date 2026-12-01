@@ -34,7 +34,7 @@ const font = (family: string, size: string, lineHeight: string, fontWeight: stri
 
 const config: Config = {
   presets: [lemonTailwindPreset],
-  content: ['./src/**/*.{html,ts}'],
+  content: ['./src/**/*.{html,ts}', './packages/universe-ui/src/**/*.{html,ts}'],
   darkMode: 'class',
   theme: {
     extend: {

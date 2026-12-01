@@ -4,6 +4,7 @@
   "description": "Lemon Universe — TimeLines, Neuron Arena & Party Games suite for collective decision making and coding sessions",
   "scripts": {
     "ng": "ng",
+    "build:ui": "npm --prefix packages/universe-ui run build",
     "start": "ng serve --host 0.0.0.0",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
