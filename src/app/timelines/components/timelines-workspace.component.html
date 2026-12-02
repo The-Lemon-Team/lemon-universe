@@ -341,7 +341,7 @@
               [hashtagOptions]="composerHashtagOptions()"
               [defaultActor]="activeComposerActor()"
               [focusedNoteId]="highlightedNoteId()"
-              (timeSelected)="composerTime.set($event)"
+              (timeSelected)="onCloudTimeSelected($event)"
               (createNote)="handleCloudCreateNote($event)"
               (deleteNote)="timelines.deleteNote($event)"
               (editNote)="timelines.updateNote($event.noteId, { title: $event.title, text: $event.text, tags: $event.tags, weather: $event.weather, worldMoment: $event.worldMoment })"
@@ -922,7 +922,7 @@
                     <div class="inline-flex items-center gap-1">
                       <app-time-picker-popover
                         [time]="composerTime()"
-                        (timeChange)="composerTime.set($event)"
+                        (timeChange)="onComposerTimeChange($event)"
                         placement="up"
                         ariaLabel="Время записи"
                       />

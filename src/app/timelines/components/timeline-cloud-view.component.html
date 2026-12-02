@@ -958,7 +958,7 @@
                   class="relative pointer-events-auto thought-pop transition-all duration-150"
                   [class]="cardDensityClass()"
                   [style.width.px]="cardDensity() === 'compact' ? 172 : 250"
-                  [style.translate]="getBubbleShiftPercent(cluster.timeMinutes, 10, 36) + '% 0'"
+                  [style.translate]="getBubbleShiftPercent(cluster.timeMinutes, 16, 50) + '% 0'"
                 >
                   @if (cluster.isCluster && cluster.notes.length > 2) {
                     <div
@@ -1202,7 +1202,7 @@
                     <div
                       class="absolute -bottom-1 -translate-x-1/2 w-2.5 h-2.5 bg-white dark:bg-slate-800 rotate-45 border-b-2 border-r-2 pointer-events-none"
                       [class]="getNoteBorderClass(note.actorAccent)"
-                      [style.left]="'calc(50% - ' + getBubbleShiftPercent(cluster.timeMinutes, 10, 36) + '%)'"
+                      [style.left]="'calc(50% - ' + getBubbleShiftPercent(cluster.timeMinutes, 16, 50) + '%)'"
                     ></div>
                   </div>
                 </div>

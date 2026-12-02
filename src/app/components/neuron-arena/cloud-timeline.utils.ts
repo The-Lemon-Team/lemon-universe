@@ -451,11 +451,21 @@ export function groupNotesIntoClusters(
   return clusters;
 }
 
-/** Converts minutes (08:00=480 to 24:00=1440) to percentage (6% to 94%). */
+/**
+ * Converts minutes to horizontal timeline percentage.
+ * Daytime (08:00=480 .. 24:00=1440) maps to 6%..94%; pre-dawn hours (00:00..07:59)
+ * map to the left pre-dawn gutter (3.0%..5.4%) so post-midnight notes stay inside the canvas
+ * and do not pile onto 08:00.
+ */
 export function getTimelinePercent(timeMinutes: number): number {
   const startMins = 480;
   const endMins = 1440;
-  const clamped = Math.max(startMins, Math.min(endMins, timeMinutes));
+  if (timeMinutes < startMins) {
+    const clampedNight = Math.max(0, timeMinutes);
+    const nightPct = 3.0 + (clampedNight / startMins) * 2.4;
+    return Math.round(nightPct * 10) / 10;
+  }
+  const clamped = Math.min(endMins, timeMinutes);
   const pct = ((clamped - startMins) / (endMins - startMins)) * 88 + 6;
   return Math.round(pct * 10) / 10;
 }
@@ -613,7 +623,7 @@ export function getCelestialOrbState(timeMinutes: number): CelestialOrbState {
   const endMins = 1440;
   const clamped = Math.max(startMins, Math.min(endMins, timeMinutes));
   const progress = (clamped - startMins) / (endMins - startMins);
-  const leftPercent = getTimelinePercent(clamped);
+  const leftPercent = getTimelinePercent(timeMinutes);
 
   // Map 6%..94% timeline span onto stretched arc u in [0.1..0.9] so ends extend past canvas edges
   const u = (leftPercent * 10 - ORB_ARC_P0.x) / (ORB_ARC_P2.x - ORB_ARC_P0.x);

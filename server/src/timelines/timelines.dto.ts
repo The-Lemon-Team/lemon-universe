@@ -214,6 +214,12 @@ export class UpdateNoteDto {
   @ApiPropertyOptional({ description: 'Updated note text' })
   text?: string;
 
+  @ApiPropertyOptional({ description: 'Updated date key YYYY-MM-DD' })
+  dateKey?: string;
+
+  @ApiPropertyOptional({ description: 'Updated time HH:mm' })
+  time?: string;
+
   @ApiPropertyOptional({ description: 'Note type', enum: ['thought', 'action', 'proposal'] })
   type?: 'thought' | 'action' | 'proposal';
 

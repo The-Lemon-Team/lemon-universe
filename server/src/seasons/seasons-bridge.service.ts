@@ -648,7 +648,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
       streamSlug,
       author: note.actorId,
       parentNoteId,
-      startDate: `${note.dateKey}T${note.time.length === 5 ? `${note.time}:00` : note.time}Z`,
+      startDate: `${note.dateKey}T${note.time.length === 5 ? `${note.time}:00` : note.time}+03:00`,
       icon: note.moodEmoji || '🍋',
       tags: Array.from(
         new Set([

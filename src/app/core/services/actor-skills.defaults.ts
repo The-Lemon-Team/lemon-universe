@@ -636,6 +636,28 @@ export const DEFAULT_ACTOR_SKILLS: Record<string, ActorSkill[]> = {
       source: 'CANONICAL',
     },
   ],
+  'actor-arni': [
+    {
+      id: 'outside-edge-case-hunting',
+      name: 'Охота на редкие Edge-Cases и пограничные сбои',
+      category: 'ENGINEERING',
+      level: 5,
+      description: 'Находит неочевидные пограничные кейсы, сбои интеграций, гонки и сценарии вне happy-path.',
+      tags: ['edge-cases', 'qa', 'offline', 'интеграция', 'outside', 'non-mainstream'],
+      isPrimary: true,
+      source: 'CANONICAL',
+    },
+    {
+      id: 'forest-offgrid-exploration',
+      name: 'Немейнстримная архитектура и разведка вне шаблонов',
+      category: 'STRATEGY',
+      level: 5,
+      description: 'Ищет нестандартные пути стыковки систем, проверяя сценарии за пределами типовых потоков.',
+      tags: ['лес', 'outside', 'non-mainstream', 'аномалии', 'земля', 'башня земли'],
+      isPrimary: true,
+      source: 'CANONICAL',
+    },
+  ],
 };
 
 export function enrichActorsWithDefaultSkills(actors: ArenaActorCard[]): ArenaActorCard[] {

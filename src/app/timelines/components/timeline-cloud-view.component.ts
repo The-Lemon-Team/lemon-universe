@@ -47,6 +47,11 @@ import {
 } from '../../core/models/flow.models';
 import { getExtraTagsNotInText, mergeNoteTags } from '../../core/utils/hashtag.utils';
 import {
+  getTimelineMinutes,
+  getTimelineTodayKey,
+  snapMinutesToQuarterHour,
+} from '../utils/timeline-date.utils';
+import {
   HashtagCloudSatelliteState,
   LemonWatchersService,
   WatcherCategoryCode,
@@ -372,10 +377,11 @@ export class TimelineCloudViewComponent {
     return this.selectedDateKey();
   });
 
+  readonly todayDateKey = signal<string>(getTimelineTodayKey());
+
   readonly isTodaySelected = computed<boolean>(() => {
     if (this.showAllDates()) return true;
-    const today = new Date().toISOString().slice(0, 10);
-    return this.selectedDateKey() === today;
+    return this.selectedDateKey() === this.todayDateKey();
   });
 
   private readonly destroyRef = inject(DestroyRef);
@@ -512,6 +518,7 @@ export class TimelineCloudViewComponent {
 
     const timer = setInterval(() => {
       this.nowMinutes.set(this.getCurrentMinutes());
+      this.todayDateKey.set(getTimelineTodayKey());
     }, 30_000);
     this.destroyRef.onDestroy(() => clearInterval(timer));
   }
@@ -536,8 +543,7 @@ export class TimelineCloudViewComponent {
   }
 
   private getCurrentMinutes(): number {
-    const now = new Date();
-    return now.getHours() * 60 + now.getMinutes();
+    return getTimelineMinutes();
   }
 
   selectVibe(id: CloudDayVibeId): void {
@@ -1004,11 +1010,7 @@ export class TimelineCloudViewComponent {
 
   private ensureDraftOpenAtCurrentTime(): void {
     if (this.draftTime() !== null) return;
-    const currentMins = Math.max(480, Math.min(23 * 60 + 45, Math.round(this.nowMinutes() / 15) * 15));
-    const h = Math.floor(currentMins / 60);
-    const m = currentMins % 60;
-    const formatted = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-    this.startOrMoveDraftAt(formatted);
+    this.startOrMoveDraftAt(snapMinutesToQuarterHour(this.nowMinutes()));
   }
 
   startDraftWithWorldMomentCard(card: WatcherMomentCard): void {

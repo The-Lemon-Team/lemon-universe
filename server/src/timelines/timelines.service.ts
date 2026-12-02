@@ -53,6 +53,29 @@ const TIME_HM_RE = /^\d{2}:\d{2}$/;
 
 /** Returns current dateKey (YYYY-MM-DD) and time (HH:mm) in Europe/Moscow (+03:00). */
 export function getMoscowDateAndTime(now: Date = new Date()): { dateKey: string; time: string } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Moscow',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const byType = new Map(parts.map((p) => [p.type, p.value]));
+  const year = byType.get('year');
+  const month = byType.get('month');
+  const day = byType.get('day');
+  const rawHour = byType.get('hour');
+  const minute = byType.get('minute');
+  if (year && month && day && rawHour !== undefined && minute !== undefined) {
+    const hh = Number(rawHour) % 24;
+    const mm = Number(minute) % 60;
+    return {
+      dateKey: `${year}-${month}-${day}`,
+      time: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+    };
+  }
   const dateKey = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Moscow',
     year: 'numeric',
@@ -1356,6 +1379,16 @@ export class TimelinesService {
     const nextText = dto.text !== undefined ? dto.text : existing.text;
     const nextType = dto.type !== undefined ? dto.type : existing.type;
     const nextMood = dto.moodEmoji !== undefined ? dto.moodEmoji : existing.moodEmoji;
+    const nextDateKey = dto.dateKey !== undefined ? dto.dateKey.trim() : existing.dateKey;
+    if (!DATE_KEY_RE.test(nextDateKey)) {
+      throw new BadRequestException('Некорректный формат dateKey (ожидается YYYY-MM-DD).');
+    }
+    const nextTime = dto.time !== undefined ? dto.time.trim() : existing.time;
+    if (!TIME_HM_RE.test(nextTime)) {
+      throw new BadRequestException('Некорректный формат time (ожидается HH:mm).');
+    }
+    const [hh, mm] = String(nextTime).split(':').map(Number);
+    const nextTimeMinutes = (hh || 0) * 60 + (mm || 0);
     const nextTags =
       dto.tags !== undefined
         ? mergeNoteTags(nextText ?? '', dto.tags)
@@ -1383,8 +1416,11 @@ export class TimelinesService {
             tags = $5,
             media_attachments = $6::jsonb,
             weather = $7::jsonb,
-            world_moment = $8::jsonb
-        WHERE id = $9
+            world_moment = $8::jsonb,
+            date_key = $9,
+            time = $10,
+            time_minutes = $11
+        WHERE id = $12
       `,
       [
         nextTitle ?? null,
@@ -1395,6 +1431,9 @@ export class TimelinesService {
         JSON.stringify(Array.isArray(nextMedia) ? nextMedia : []),
         nextWeather ? JSON.stringify(nextWeather) : null,
         nextWorldMoment ? JSON.stringify(nextWorldMoment) : null,
+        nextDateKey,
+        nextTime,
+        nextTimeMinutes,
         noteId,
       ],
     );
@@ -1402,6 +1441,8 @@ export class TimelinesService {
     const syncRes = await this.seasonsBridge.syncTimelineNote(
       {
         ...existing,
+        dateKey: nextDateKey,
+        time: nextTime,
         type: nextType || 'thought',
         authorProfileId: existing.authorProfileId || profileId,
         title: nextTitle,

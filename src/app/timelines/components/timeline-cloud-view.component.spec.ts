@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { getCelestialOrbState, resolveTimelineClickTime } from '../../components/neuron-arena/cloud-timeline.utils';
+import { getCelestialOrbState, getTimelinePercent, resolveTimelineClickTime } from '../../components/neuron-arena/cloud-timeline.utils';
 import { CloudDayNote } from '../../core/models/flow.models';
 import { TimelineCloudViewComponent } from './timeline-cloud-view.component';
 
@@ -735,5 +735,11 @@ describe('TimelineCloudViewComponent', () => {
 
     (el.querySelector('[data-test-id="cloud-scroll-now"]') as HTMLButtonElement).click();
     expect(scrollToSpy).toHaveBeenCalled();
+  });
+
+  it('should place pre-dawn notes (00:10) in the left pre-dawn gutter distinct from 08:00', () => {
+    expect(getTimelinePercent(10)).toBeLessThan(getTimelinePercent(480));
+    expect(getTimelinePercent(480)).toBe(6);
+    expect(getTimelinePercent(10)).toBeGreaterThanOrEqual(1.5);
   });
 });

@@ -31,6 +31,7 @@ import { NeuronArenaService } from '../../core/services/neuron-arena.service';
 import { ProfileService } from '../../core/services/profile.service';
 import { SeasonsTimelineBridgeService } from '../../core/services/seasons-timeline-bridge.service';
 import { mergeNoteTags, syncTagsOnTextEdit } from '../../core/utils/hashtag.utils';
+import { getTimelineDateAndTime } from '../utils/timeline-date.utils';
 
 const CYRILLIC_TO_LATIN: Record<string, string> = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh',
@@ -845,9 +846,7 @@ export class TimelinesService {
     }
 
     const now = new Date();
-    const dateKey = now.toISOString().slice(0, 10);
-    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const timeMinutes = now.getHours() * 60 + now.getMinutes();
+    const { dateKey, time, timeMinutes } = getTimelineDateAndTime(now);
 
     const summaryNote: CloudDayNote = {
       id: `note-agent-${Date.now()}`,

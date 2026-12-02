@@ -373,4 +373,20 @@ describe('TimelinesWorkspaceComponent', () => {
     expect(component.editingNoteId()).toBeNull();
     expect(navSpy).toHaveBeenCalledWith(['/timelines', 'tower-earth']);
   });
+
+  it('should roll over selectedDateKey and composerTime across midnight (00:10 MSK) so new notes do not enter old day', () => {
+    const beforeMidnightMsk = new Date('2026-11-26T20:55:00.000Z'); // 23:55 MSK on 2026-11-26
+    component.todayDateKey.set('2026-11-26');
+    component.selectedDateKey.set('2026-11-26');
+    component.composerText.set('');
+    component.syncClockAndRollover(beforeMidnightMsk);
+    expect(component.selectedDateKey()).toBe('2026-11-26');
+    expect(component.composerTime()).toBe('23:55');
+
+    const afterMidnightMsk = new Date('2026-11-26T21:10:39.465Z'); // 00:10 MSK on 2026-11-27
+    component.syncClockAndRollover(afterMidnightMsk);
+    expect(component.todayDateKey()).toBe('2026-11-27');
+    expect(component.selectedDateKey()).toBe('2026-11-27');
+    expect(component.composerTime()).toBe('00:10');
+  });
 });

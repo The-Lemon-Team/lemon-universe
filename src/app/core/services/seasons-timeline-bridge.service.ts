@@ -9,6 +9,7 @@ import {
 } from '../models/flow.models';
 import { ApiService } from './api.service';
 import { ProfileService } from './profile.service';
+import { formatTimelineIsoStartDate } from '../../timelines/utils/timeline-date.utils';
 
 const CLOUD_TYPE_TO_SEASON_TYPE: Record<CloudItemType, 'SINGLE' | 'EVENT' | 'DONE'> = {
   thought: 'SINGLE',
@@ -229,7 +230,7 @@ export class SeasonsTimelineBridgeService {
       streamSlug: entry.streamSlug,
       author: note.actorId,
       parentNoteId: note.replyToNoteId || undefined,
-      startDate: `${note.dateKey}T${note.time.length === 5 ? `${note.time}:00` : note.time}Z`,
+      startDate: formatTimelineIsoStartDate(note.dateKey, note.time),
       icon: note.moodEmoji || '🍋',
       tags: entry.tags,
       origin: board?.boardMode === 'DIARY' ? 'TIMELINE_DIARY' : entry.origin,

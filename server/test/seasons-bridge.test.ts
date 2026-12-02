@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SeasonsBridgeService } from '../src/seasons/seasons-bridge.service';
+import { getMoscowDateAndTime } from '../src/timelines/timelines.service';
 
 function createMockDb(profileRow: { seasonsUserId: string | null; seasonsUserKey: string | null } | null) {
   const queries: Array<{ sql: string; params: unknown[] }> = [];
@@ -165,7 +166,19 @@ test('syncTimelineNote does not split surrogate-pair emojis at summary boundary 
 
     assert.equal(capturedIngestPayload.summary.endsWith('🟢'), true);
     assert.equal(capturedIngestPayload.summary.isWellFormed(), true);
+    assert.equal(capturedIngestPayload.startDate, '2026-11-24T22:45:00+03:00');
   } finally {
     (svc as any).mediaAxon?.stop();
   }
+});
+
+test('getMoscowDateAndTime resolves 00:10 MSK (21:10 UTC) to the new Moscow date without UTC lag', () => {
+  assert.deepEqual(getMoscowDateAndTime(new Date('2026-11-26T21:10:39.465Z')), {
+    dateKey: '2026-11-27',
+    time: '00:10',
+  });
+  assert.deepEqual(getMoscowDateAndTime(new Date('2026-11-26T21:00:00.000Z')), {
+    dateKey: '2026-11-27',
+    time: '00:00',
+  });
 });

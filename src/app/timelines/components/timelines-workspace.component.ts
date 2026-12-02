@@ -53,6 +53,11 @@ import {
   resolveNoteDeepLink,
 } from '../utils/timeline-note-routing.utils';
 import {
+  getTimelineTimeString,
+  getTimelineTodayKey,
+  shiftTimelineDateKey,
+} from '../utils/timeline-date.utils';
+import {
   CreateBoardSubmitPayload,
   EditBoardSubmitPayload,
   TimelineBoardModalComponent,
@@ -144,11 +149,13 @@ export class TimelinesWorkspaceComponent {
   readonly boardSearchQuery = signal<string>('');
   readonly selectedBoardHashtag = signal<string | null>(null);
   readonly viewMode = signal<TimelineViewMode>('CLOUD_TIMELINE');
-  readonly selectedDateKey = signal<string>(new Date().toISOString().slice(0, 10));
+  readonly todayDateKey = signal<string>(getTimelineTodayKey());
+  readonly selectedDateKey = signal<string>(this.todayDateKey());
   readonly showAllDates = signal<boolean>(false);
   readonly composerExpanded = signal<boolean>(false);
+  private composerTimeManuallyEdited = false;
   readonly isTodaySelected = computed(
-    () => !this.showAllDates() && this.selectedDateKey() === new Date().toISOString().slice(0, 10),
+    () => !this.showAllDates() && this.selectedDateKey() === this.todayDateKey(),
   );
   readonly selectedActorFilter = signal<string | null>(null);
   readonly selectedTagFilter = signal<string | null>(null);
@@ -503,6 +510,9 @@ export class TimelinesWorkspaceComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((val) => this.isEnsuringSeasonsStream.set(val));
 
+    const rolloverTimer = setInterval(() => this.syncClockAndRollover(), 30_000);
+    this.destroyRef.onDestroy(() => clearInterval(rolloverTimer));
+
     combineLatest([this.route.paramMap, this.route.queryParamMap])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(([params, queryParams]) => {
@@ -660,25 +670,51 @@ export class TimelinesWorkspaceComponent {
   }
 
   shiftDate(days: number): void {
-    const dt = new Date(`${this.selectedDateKey()}T12:00:00Z`);
-    dt.setUTCDate(dt.getUTCDate() + days);
-    this.selectedDateKey.set(dt.toISOString().slice(0, 10));
+    this.selectedDateKey.set(shiftTimelineDateKey(this.selectedDateKey(), days));
   }
 
   setToday(): void {
-    this.selectedDateKey.set(new Date().toISOString().slice(0, 10));
+    const today = getTimelineTodayKey();
+    this.todayDateKey.set(today);
+    this.selectedDateKey.set(today);
     this.showAllDates.set(false);
   }
 
   setCurrentTime(): void {
+    this.composerTimeManuallyEdited = false;
+    this.syncClockAndRollover();
     this.composerTime.set(this.getCurrentLocalTimeString());
   }
 
+  onComposerTimeChange(time: string): void {
+    this.composerTimeManuallyEdited = true;
+    this.composerTime.set(time);
+  }
+
+  onCloudTimeSelected(time: string): void {
+    this.composerTimeManuallyEdited = true;
+    this.composerTime.set(time);
+  }
+
+  syncClockAndRollover(now: Date = new Date()): void {
+    const prevToday = this.todayDateKey();
+    const nextToday = getTimelineTodayKey(now);
+    const dayRolledOver = nextToday !== prevToday;
+    if (dayRolledOver) {
+      this.todayDateKey.set(nextToday);
+      if (this.selectedDateKey() === prevToday) {
+        this.selectedDateKey.set(nextToday);
+      }
+      if (!this.composerTimeManuallyEdited) {
+        this.composerTime.set(getTimelineTimeString(now));
+      }
+    } else if (!this.composerTimeManuallyEdited && !this.composerText().trim()) {
+      this.composerTime.set(getTimelineTimeString(now));
+    }
+  }
+
   private getCurrentLocalTimeString(): string {
-    const now = new Date();
-    const hours = String(now.getHours()).padStart(2, '0');
-    const minutes = String(now.getMinutes()).padStart(2, '0');
-    return `${hours}:${minutes}`;
+    return getTimelineTimeString();
   }
 
   toggleAllDates(): void {
@@ -737,6 +773,7 @@ export class TimelinesWorkspaceComponent {
   }
 
   submitEntry(): void {
+    this.syncClockAndRollover();
     const board = this.activeBoard();
     const actor = this.activeComposerActor();
     const text = this.composerText().trim();
@@ -769,6 +806,8 @@ export class TimelinesWorkspaceComponent {
       this.composerWorldMoment.set(null);
       this.composerShareWithGroup = false;
       this.pendingMedia.set([]);
+      this.composerTimeManuallyEdited = false;
+      this.composerTime.set(this.getCurrentLocalTimeString());
     }
   }
 
@@ -781,6 +820,7 @@ export class TimelinesWorkspaceComponent {
     weather?: NoteWeatherSnapshot | null;
     worldMoment?: NoteWorldMomentSnapshot | null;
   }): void {
+    this.syncClockAndRollover();
     const board = this.activeBoard();
     const actor = this.activeComposerActor();
     if (!board || !actor) return;
@@ -788,6 +828,7 @@ export class TimelinesWorkspaceComponent {
     const text = payload.text.trim();
     if (!text) return;
 
+    this.composerTimeManuallyEdited = true;
     this.composerTime.set(payload.time);
     this.timelines.addNote({
       board,

@@ -202,6 +202,16 @@ const ACTOR_ALIASES: Record<string, string[]> = {
     'vibe-roomer',
     'вдохновитель',
   ],
+  'actor-arni': [
+    'арни',
+    'arni',
+    'arni_outside',
+    'outside',
+    'edge-cases',
+    'лес',
+    'леса',
+    'немейнстрим',
+  ],
 };
 
 const STOP_WORDS = new Set(['из', 'для', 'под', 'над', 'тим', 'the']);
