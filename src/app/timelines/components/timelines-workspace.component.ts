@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { combineLatest } from 'rxjs';
+import { ChatComposerComponent, ChatFeedComponent, ChatMessage, ChatSendEvent } from '@lemon/universe-ui';
 import { ActorAvatarComponent } from '../../components/neuron-arena/actor-avatar.component';
 import { getAccentPillClasses } from '../../components/neuron-arena/arena-ui.utils';
 import {
@@ -57,6 +58,7 @@ import {
   getTimelineTodayKey,
   shiftTimelineDateKey,
 } from '../utils/timeline-date.utils';
+import { toTimelineChatActors, toTimelineChatMessages } from '../utils/timeline-chat.utils';
 import {
   CreateBoardSubmitPayload,
   EditBoardSubmitPayload,
@@ -73,7 +75,7 @@ import { TimelineCloudViewComponent } from './timeline-cloud-view.component';
 import { TimelineSeasonsModalComponent } from './timeline-seasons-modal.component';
 import { BoardFilterTab, TimelineBoardNavComponent } from './timeline-board-nav.component';
 
-type TimelineViewMode = 'CLOUD_TIMELINE' | 'DIARY_FEED' | 'VISUAL_TIMELINE';
+type TimelineViewMode = 'CLOUD_TIMELINE' | 'DIARY_FEED' | 'VISUAL_TIMELINE' | 'CHAT_FEED';
 
 @Component({
   selector: 'app-timelines-workspace',
@@ -94,6 +96,8 @@ type TimelineViewMode = 'CLOUD_TIMELINE' | 'DIARY_FEED' | 'VISUAL_TIMELINE';
     HashtagMultiselectComponent,
     HashtagTextComponent,
     TimePickerPopoverComponent,
+    ChatFeedComponent,
+    ChatComposerComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './timelines-workspace.component.html'
@@ -321,6 +325,9 @@ export class TimelinesWorkspaceComponent {
       return b.timeMinutes - a.timeMinutes;
     });
   });
+
+  readonly chatMessages = computed(() => toTimelineChatMessages(this.visibleNotes()));
+  readonly chatActors = computed(() => toTimelineChatActors(this.allActors()));
 
   readonly composerActorOptions = computed<CloudSelectOption<string>[]>(() =>
     this.allActors().map((a) => ({
@@ -809,6 +816,26 @@ export class TimelinesWorkspaceComponent {
       this.composerTimeManuallyEdited = false;
       this.composerTime.set(this.getCurrentLocalTimeString());
     }
+  }
+
+  onChatSend(event: ChatSendEvent): void {
+    this.composerText.set(event.text);
+    this.composerSelectedTags.set(event.tags);
+    this.submitEntry();
+  }
+
+  onChatActorChange(actorId: string | null): void {
+    if (actorId) this.selectedComposerActorId.set(actorId);
+  }
+
+  onChatSelect(message: ChatMessage): void {
+    const note = this.allNotes().find((item) => item.id === message.id);
+    if (note) this.navigateToNote(note);
+  }
+
+  onChatPin(message: ChatMessage): void {
+    const note = this.allNotes().find((item) => item.id === message.id);
+    if (note) this.timelines.togglePinNote(note.id, !note.isPinned);
   }
 
   handleCloudCreateNote(payload: {

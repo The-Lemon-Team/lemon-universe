@@ -113,4 +113,34 @@ describe('CloudThemedSelectComponent', () => {
     expect(host.footerClicked()).toBeTrue();
     expect(selectCmp.isOpen()).toBeFalse();
   });
+
+  it('should close dropdown on outside document click', () => {
+    const trigger: HTMLButtonElement = fixture.nativeElement.querySelector('button[aria-haspopup="listbox"]');
+    trigger.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="listbox"]')).toBeTruthy();
+
+    document.body.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="listbox"]')).toBeNull();
+  });
+
+  it('should navigate options with ArrowDown/ArrowUp and select on Enter', () => {
+    const trigger: HTMLButtonElement = fixture.nativeElement.querySelector('button[aria-haspopup="listbox"]');
+    trigger.click();
+    fixture.detectChanges();
+
+    const searchInput: HTMLInputElement = fixture.nativeElement.querySelector('[role="listbox"] input[type="text"]');
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+
+    const options = fixture.nativeElement.querySelectorAll('[role="option"]');
+    expect(options[1].classList.contains('ls-opt--hi')).toBeTrue();
+
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(host.selected()).toBe('actor-alexey');
+    expect(fixture.nativeElement.querySelector('[role="listbox"]')).toBeNull();
+  });
 });

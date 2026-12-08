@@ -159,6 +159,16 @@
                   <span class="material-symbols-rounded text-sm">timeline</span>
                   <span>Шкала 24ч</span>
                 </button>
+                <button
+                  type="button"
+                  (click)="viewMode.set('CHAT_FEED')"
+                  class="px-3 py-1 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                  [class]="viewMode() === 'CHAT_FEED' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'"
+                  title="Чат-лента сообщений TimeLine"
+                >
+                  <span class="material-symbols-rounded text-sm">forum</span>
+                  <span>Чат</span>
+                </button>
               </div>
 
               <button
@@ -423,6 +433,37 @@
                   <p class="text-xs text-outline italic text-center py-8">Нет записей за выбранный период.</p>
                 }
               </div>
+            </div>
+          } @else if (viewMode() === 'CHAT_FEED') {
+            <div class="flex flex-col gap-3">
+              <div
+                class="max-h-[62vh] overflow-y-auto rounded-2xl border border-outline-variant/35 bg-surface-container-low/70 p-3"
+              >
+                <lemon-chat-feed
+                  [messages]="chatMessages()"
+                  density="comfortable"
+                  [showReply]="false"
+                  emptyIcon="💬"
+                  emptyTitle="В чате пока пусто"
+                  emptyHint="Напишите первое сообщение — оно попадёт в TimeLine и ленту."
+                  (select)="onChatSelect($event)"
+                  (pin)="onChatPin($event)"
+                  (tagClick)="toggleTagFilter($event)"
+                />
+              </div>
+
+              @if (canPostToActiveBoard()) {
+                <lemon-chat-composer
+                  [actors]="chatActors()"
+                  [actorId]="selectedComposerActorId()"
+                  placeholder="Написать в TimeLine…"
+                  tagsPlaceholder="#теги через запятую"
+                  sendLabel="В TimeLine"
+                  hint="Ctrl+Enter — отправить"
+                  (send)="onChatSend($event)"
+                  (actorChange)="onChatActorChange($event)"
+                />
+              }
             </div>
           } @else {
             <div class="flex flex-col gap-3">

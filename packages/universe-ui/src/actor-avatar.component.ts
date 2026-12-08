@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import {
   buildHeroAvatarSvgMarkup,
@@ -8,6 +8,8 @@ import {
 import { LEMON_HEROES_WEB_URL } from './tokens';
 
 const SANITIZED_AVATAR_CACHE = new Map<string, SafeHtml>();
+const FAILED_AVATAR_SRCS = new Set<string>();
+const failedSrcVersion = signal(0);
 
 export function registerRealActorAvatar(keyOrId?: string | null, imageUrl?: string | null): void {
   registerRealHeroAvatar(keyOrId, imageUrl);
@@ -48,17 +50,18 @@ export function registerRealActorAvatar(keyOrId?: string | null, imageUrl?: stri
     `,
   ],
   template: `
-    <div class="lemon-avatar-box" [class]="containerClass">
-      @if (resolvedImageUrl; as imgUrl) {
+    <div class="lemon-avatar-box" [class]="containerClass()">
+      @if (resolvedImageUrl(); as imgUrl) {
         <img
           [src]="imgUrl"
-          [alt]="displayName || avatar || 'avatar'"
+          [alt]="displayName() || avatar() || 'avatar'"
           class="lemon-avatar-img"
           loading="lazy"
+          decoding="async"
           (error)="onImageError(imgUrl)"
         />
       } @else {
-        <div class="lemon-avatar-svg" [innerHTML]="safeSvg"></div>
+        <div class="lemon-avatar-svg" [innerHTML]="safeSvg()"></div>
       }
     </div>
   `,
@@ -66,39 +69,30 @@ export function registerRealActorAvatar(keyOrId?: string | null, imageUrl?: stri
 export class ActorAvatarComponent {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly injectedHeroesWebUrl = inject(LEMON_HEROES_WEB_URL, { optional: true });
-  private readonly failedSrcs = signal<ReadonlySet<string>>(new Set());
 
-  @Input() avatar: string | null | undefined = 'alexey';
-  @Input() imageUrl?: string | null;
-  @Input() heroesBaseUrl?: string | null;
-  @Input() displayName?: string | null;
-  @Input() containerClass = 'w-12 h-12 rounded-2xl shadow-xs';
+  readonly avatar = input<string | null | undefined>('alexey');
+  readonly imageUrl = input<string | null | undefined>(undefined);
+  readonly heroesBaseUrl = input<string | null | undefined>(undefined);
+  readonly displayName = input<string | null | undefined>(undefined);
+  readonly containerClass = input<string>('w-12 h-12 rounded-2xl shadow-xs');
 
-  get resolvedImageUrl(): string | null {
-    const rawAvatar = this.avatar?.trim() || undefined;
+  readonly resolvedImageUrl = computed<string | null>(() => {
+    failedSrcVersion();
+    const rawAvatar = this.avatar()?.trim() || undefined;
     const candidate = resolveHeroAvatarImageUrl({
-      imageUrl: this.imageUrl,
+      imageUrl: this.imageUrl(),
       avatar: rawAvatar,
-      heroesBaseUrl: this.heroesBaseUrl ?? this.injectedHeroesWebUrl ?? undefined,
+      heroesBaseUrl: this.heroesBaseUrl() ?? this.injectedHeroesWebUrl ?? undefined,
     });
 
-    if (!candidate || this.failedSrcs().has(candidate)) {
+    if (!candidate || FAILED_AVATAR_SRCS.has(candidate)) {
       return null;
     }
     return candidate;
-  }
+  });
 
-  onImageError(src: string): void {
-    this.failedSrcs.update((prev) => {
-      if (prev.has(src)) return prev;
-      const next = new Set(prev);
-      next.add(src);
-      return next;
-    });
-  }
-
-  get safeSvg(): SafeHtml {
-    const raw = this.avatar?.trim() || 'alexey';
+  readonly safeSvg = computed<SafeHtml>(() => {
+    const raw = this.avatar()?.trim() || 'alexey';
     const key = raw.startsWith('actor-') ? raw.slice('actor-'.length) : raw;
     const cached = SANITIZED_AVATAR_CACHE.get(key);
     if (cached) {
@@ -108,5 +102,11 @@ export class ActorAvatarComponent {
     const sanitized = this.sanitizer.bypassSecurityTrustHtml(svg);
     SANITIZED_AVATAR_CACHE.set(key, sanitized);
     return sanitized;
+  });
+
+  onImageError(src: string): void {
+    if (FAILED_AVATAR_SRCS.has(src)) return;
+    FAILED_AVATAR_SRCS.add(src);
+    failedSrcVersion.update((v) => v + 1);
   }
 }

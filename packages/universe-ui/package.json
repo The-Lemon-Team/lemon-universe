@@ -1,7 +1,7 @@
 {
   "name": "@lemon/universe-ui",
   "version": "0.1.0",
-  "description": "Shared Angular 18 standalone UI components exported from Lemon Universe (ActorAvatar, HeroAvatarStack, CloudThemedSelect)",
+  "description": "Shared Angular 18 standalone UI components exported from Lemon Universe (ActorAvatar, HeroAvatarStack, CloudThemedSelect, ChatFeed, ChatComposer)",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
