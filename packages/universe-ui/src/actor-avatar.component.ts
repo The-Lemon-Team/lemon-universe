@@ -2,17 +2,26 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import {
   buildHeroAvatarSvgMarkup,
+  HeroAvatarRegistryEntry,
   registerRealHeroAvatar,
+  registerRealHeroAvatars,
   resolveHeroAvatarImageUrl,
+  subscribeRealHeroAvatars,
 } from '@lemon/heroes-sdk';
 import { LEMON_HEROES_WEB_URL } from './tokens';
 
 const SANITIZED_AVATAR_CACHE = new Map<string, SafeHtml>();
 const FAILED_AVATAR_SRCS = new Set<string>();
 const failedSrcVersion = signal(0);
+const realAvatarVersion = signal(0);
+subscribeRealHeroAvatars(() => realAvatarVersion.update((v) => v + 1));
 
 export function registerRealActorAvatar(keyOrId?: string | null, imageUrl?: string | null): void {
   registerRealHeroAvatar(keyOrId, imageUrl);
+}
+
+export function registerRealActorAvatars(entries: ReadonlyArray<HeroAvatarRegistryEntry>): void {
+  registerRealHeroAvatars(entries);
 }
 
 @Component({
@@ -78,6 +87,7 @@ export class ActorAvatarComponent {
 
   readonly resolvedImageUrl = computed<string | null>(() => {
     failedSrcVersion();
+    realAvatarVersion();
     const rawAvatar = this.avatar()?.trim() || undefined;
     const candidate = resolveHeroAvatarImageUrl({
       imageUrl: this.imageUrl(),
