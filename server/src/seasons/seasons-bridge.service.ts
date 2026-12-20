@@ -8,14 +8,13 @@ import {
   MediaLifecycleAxon,
   MediaVisibility,
 } from '@lemon/media-hub-neurons';
+import { SeasonsMediaAxon } from '@lemon/seasons-neurons';
 import {
   IngestSeasonNoteInput,
   NoteMediaAttachmentInput,
   NoteTodoItem,
-  SeasonsApiClient,
-  SeasonsCombinatorBridge,
-  SeasonsMediaAxon,
-} from '@lemon/seasons-neurons';
+  SeasonsSdk,
+} from '@lemon/seasons-sdk';
 import { DatabaseService } from '../database/database.service';
 import { BoardPrivacy, TimelineBoardMode } from '../timelines/timelines.privacy';
 
@@ -86,8 +85,7 @@ export interface MediaMigrationReport {
 
 interface ResolvedAccountContext {
   seasonsUserId?: string;
-  client: SeasonsApiClient;
-  bridge: SeasonsCombinatorBridge;
+  sdk: SeasonsSdk;
   mediaAxon: SeasonsMediaAxon;
 }
 
@@ -102,8 +100,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
   private readonly mediaHubPassword: string;
   private readonly localMediaDir: string;
   private mediaHubAuthInFlight: Promise<void> | null = null;
-  private readonly defaultClient: SeasonsApiClient;
-  private readonly defaultBridge: SeasonsCombinatorBridge;
+  private readonly defaultSdk: SeasonsSdk;
   private readonly mediaAxon: MediaLifecycleAxon;
   private readonly defaultSeasonsMediaAxon: SeasonsMediaAxon;
   private readonly ensuredStreams = new Set<string>();
@@ -119,16 +116,11 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     this.mediaHubPassword = process.env.LEMON_MEDIA_HUB_PASSWORD?.trim() || 'lemon_admin_change_me';
     this.localMediaDir = path.resolve(process.env.LEMON_MEDIA_LOCAL_DIR?.trim() || 'uploads/media');
 
-    this.defaultClient = new SeasonsApiClient({
+    this.defaultSdk = new SeasonsSdk({
       baseUrl: this.seasonsUrl,
       token: this.defaultSeasonsToken,
-    });
-
-    this.defaultBridge = new SeasonsCombinatorBridge({
-      seasons: this.defaultClient,
       defaultStreamSlug: 'lemon-universe',
       defaultPrivacy: 'private',
-      bestEffortTelemetry: true,
     });
 
     this.mediaAxon = new MediaLifecycleAxon({
@@ -140,7 +132,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     });
 
     this.defaultSeasonsMediaAxon = new SeasonsMediaAxon({
-      bridge: this.defaultBridge,
+      bridge: this.defaultSdk,
       mediaAxon: this.mediaAxon,
       defaultFolderPath: 'universe/timelines',
     });
@@ -217,8 +209,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     if (!profileId) {
       return {
         seasonsUserId: undefined,
-        client: this.defaultClient,
-        bridge: this.defaultBridge,
+        sdk: this.defaultSdk,
         mediaAxon: this.defaultSeasonsMediaAxon,
       };
     }
@@ -237,30 +228,27 @@ export class SeasonsBridgeService implements OnModuleDestroy {
       if (!customKey) {
         return {
           seasonsUserId,
-          client: this.defaultClient,
-          bridge: this.defaultBridge,
+          sdk: this.defaultSdk,
           mediaAxon: this.defaultSeasonsMediaAxon,
         };
       }
 
-      const client = new SeasonsApiClient({ baseUrl: this.seasonsUrl, token: customKey });
-      const bridge = new SeasonsCombinatorBridge({
-        seasons: client,
+      const sdk = new SeasonsSdk({
+        baseUrl: this.seasonsUrl,
+        token: customKey,
         defaultStreamSlug: 'lemon-universe',
         defaultPrivacy: 'private',
-        bestEffortTelemetry: true,
       });
       const mediaAxon = new SeasonsMediaAxon({
-        bridge,
+        bridge: sdk,
         mediaAxon: this.mediaAxon,
         defaultFolderPath: 'universe/timelines',
       });
-      return { seasonsUserId, client, bridge, mediaAxon };
+      return { seasonsUserId, sdk, mediaAxon };
     } catch {
       return {
         seasonsUserId: undefined,
-        client: this.defaultClient,
-        bridge: this.defaultBridge,
+        sdk: this.defaultSdk,
         mediaAxon: this.defaultSeasonsMediaAxon,
       };
     }
@@ -291,7 +279,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     const boardHashtags = [`board:${board.slug}`];
 
     try {
-      const streamRes = await ctx.client.ensureStream({
+      const streamRes = await ctx.sdk.api.ensureStream({
         slug: streamSlug,
         title: '🌌 Lemon Universe',
         description: 'Приватный поток всех досок и каналов TimeLines из Lemon Universe',
@@ -301,7 +289,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
         tags: ['lemon-universe', 'timelines'],
       }).catch(() => undefined);
 
-      const feedRes = await ctx.client.ensureFeed({
+      const feedRes = await ctx.sdk.api.ensureFeed({
         slug: feedSlug,
         title: board.title,
         description: board.description || undefined,
@@ -312,7 +300,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
 
       const streamId = streamRes?.id || streamSlug;
       const feedId = feedRes?.id || feedSlug;
-      await ctx.client.attachFeedToStream(streamId, feedId).catch(() => undefined);
+      await ctx.sdk.api.attachFeedToStream(streamId, feedId).catch(() => undefined);
 
       this.ensuredStreams.add(`${streamSlug}:${privacy}`);
     } catch (err) {
@@ -339,7 +327,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     const ctx = await this.resolveAccountContext(opts?.profileId);
 
     try {
-      const streamRes = await ctx.client.ensureStream({
+      const streamRes = await ctx.sdk.api.ensureStream({
         slug: streamSlug,
         title: '🌌 Lemon Universe',
         description: 'Приватный поток всех досок и каналов TimeLines из Lemon Universe',
@@ -401,7 +389,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
 
       for (const f of feedTargets) {
         try {
-          const feedRes = await ctx.client.ensureFeed({
+          const feedRes = await ctx.sdk.api.ensureFeed({
             slug: f.slug,
             title: f.title,
             icon: f.icon,
@@ -409,7 +397,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
             hashtags: f.hashtags || [],
           });
           const feedId = feedRes?.id || f.slug;
-          await ctx.client.attachFeedToStream(streamId, feedId).catch(() => undefined);
+          await ctx.sdk.api.attachFeedToStream(streamId, feedId).catch(() => undefined);
           results.push({ slug: f.slug, title: f.title, attached: true });
           attachedCount++;
         } catch {
@@ -442,7 +430,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     try {
       const streamSlug = this.normalizeStreamSlug(rawSlug);
       const ctx = await this.resolveAccountContext(profileId);
-      const stream = await ctx.client.ensureStream({
+      const stream = await ctx.sdk.api.ensureStream({
         slug: streamSlug,
         title: '🌌 Lemon Universe',
         description: 'Сводный поток всех досок и каналов TimeLines из Lemon Universe',
@@ -693,7 +681,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
               note: ingestInput,
               existingAssetIds,
             })
-          : await ctx.bridge.ingestNote(ingestInput);
+          : await ctx.sdk.ingestNote(ingestInput);
 
       if (res.noteId) {
         await this.db
@@ -729,7 +717,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     if (!seasonsNoteId) return;
     try {
       const ctx = await this.resolveAccountContext(authorProfileId);
-      await ctx.client.deleteNote(seasonsNoteId);
+      await ctx.sdk.api.deleteNote(seasonsNoteId);
     } catch (err) {
       this.logger.debug(
         `Seasons note delete skipped (${seasonsNoteId}): ${
@@ -753,7 +741,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     if (granteeUserIds.length === 0) return { sharedCount: 0 };
 
     try {
-      const rows = await ctx.client.shareNote(input.seasonsNoteId, {
+      const rows = await ctx.sdk.api.shareNote(input.seasonsNoteId, {
         granteeUserIds,
         scopeType: 'TIMELINE_GROUP',
         scopeRef: input.boardId,
@@ -781,7 +769,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
       const granteeUserId = input.granteeProfileId
         ? await this.resolveAccountId(input.granteeProfileId)
         : undefined;
-      await ctx.client.revokeNoteShare(input.seasonsNoteId, {
+      await ctx.sdk.api.revokeNoteShare(input.seasonsNoteId, {
         granteeUserId,
         scopeRef: input.boardId,
       });
@@ -800,7 +788,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
       const ctx = await this.resolveAccountContext(input.ownerProfileId);
       const granteeUserId = await this.resolveAccountId(input.granteeProfileId);
       if (!granteeUserId || granteeUserId === ctx.seasonsUserId) return;
-      await ctx.client.shareFeed(input.feedSlug, {
+      await ctx.sdk.api.shareFeed(input.feedSlug, {
         granteeUserId,
         permission: input.permission || 'READ',
       });
@@ -818,7 +806,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
       const ctx = await this.resolveAccountContext(input.ownerProfileId);
       const granteeUserId = await this.resolveAccountId(input.granteeProfileId);
       if (!granteeUserId) return;
-      await ctx.client.revokeFeedShare(input.feedSlug, granteeUserId);
+      await ctx.sdk.api.revokeFeedShare(input.feedSlug, granteeUserId);
     } catch {
       // Non-blocking
     }
@@ -832,8 +820,8 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     try {
       const ctx = await this.resolveAccountContext(opts.profileId);
       const page = opts.feedSlug
-        ? await ctx.client.getFeedNotesPage(opts.feedSlug, { limit: opts.limit ?? 30 })
-        : await ctx.client.getNotesPage({ streamSource: 'lemon-universe', limit: opts.limit ?? 30 });
+        ? await ctx.sdk.api.getFeedNotesPage(opts.feedSlug, { limit: opts.limit ?? 30 })
+        : await ctx.sdk.api.getNotesPage({ streamSource: 'lemon-universe', limit: opts.limit ?? 30 });
       return {
         connected: true,
         seasonsAccountId: ctx.seasonsUserId,
@@ -860,7 +848,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
       const profileId = payload.metadata?.authorProfileId as string | undefined;
       const ctx = await this.resolveAccountContext(profileId);
 
-      await ctx.bridge
+      await ctx.sdk
         .ensureTopology({
           streamSlug,
           streamTitle: '🌌 Lemon Universe',
@@ -1087,7 +1075,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
     );
 
     try {
-      await ctx.bridge
+      await ctx.sdk
         .ensureTopology({
           streamSlug,
           streamTitle: '🌌 Lemon Universe',
@@ -1136,7 +1124,7 @@ export class SeasonsBridgeService implements OnModuleDestroy {
       const res =
         existingAssetIds.length > 0 || mediaList.length > 0
           ? await ctx.mediaAxon.ingestNoteWithMedia({ note: ingestInput, existingAssetIds })
-          : await ctx.bridge.ingestNote(ingestInput);
+          : await ctx.sdk.ingestNote(ingestInput);
 
       if (res.noteId) {
         await this.db

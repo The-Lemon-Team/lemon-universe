@@ -59,6 +59,7 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "🧠 Building local neuron packages & NestJS API (server/dist)..." -ForegroundColor Cyan
 $neuronPackages = @(
+  "..\lemon-seasons\packages\seasons-sdk",
   "..\lemon-actions\packages\lemon-seasons-neurons",
   "..\lemon-actions\packages\lemon-media-hub-neurons"
 )

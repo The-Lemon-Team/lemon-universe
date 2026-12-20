@@ -34,7 +34,7 @@ test('syncTimelineNote omits ownerUserId when profile has no seasons_user_id map
   try {
     let capturedIngestPayload: any = null;
     (svc as any).ensureBoardTopology = async () => undefined;
-    (svc as any).defaultBridge = {
+    (svc as any).defaultSdk = {
       ingestNote: async (input: any) => {
         capturedIngestPayload = input;
         return { noteId: 'seasons-note-1', action: 'CREATED' };
@@ -84,7 +84,7 @@ test('syncTimelineNote passes ownerUserId when profile has explicit seasons_user
   try {
     let capturedIngestPayload: any = null;
     (svc as any).ensureBoardTopology = async () => undefined;
-    (svc as any).defaultBridge = {
+    (svc as any).defaultSdk = {
       ingestNote: async (input: any) => {
         capturedIngestPayload = input;
         return { noteId: 'seasons-note-2', action: 'CREATED' };
@@ -131,7 +131,7 @@ test('syncTimelineNote does not split surrogate-pair emojis at summary boundary 
   try {
     let capturedIngestPayload: any = null;
     (svc as any).ensureBoardTopology = async () => undefined;
-    (svc as any).defaultBridge = {
+    (svc as any).defaultSdk = {
       ingestNote: async (input: any) => {
         capturedIngestPayload = input;
         return { noteId: 'seasons-note-3', action: 'CREATED' };

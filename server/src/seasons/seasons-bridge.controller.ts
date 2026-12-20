@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IngestSeasonNoteInput } from '@lemon/seasons-neurons';
+import { IngestSeasonNoteInput } from '@lemon/seasons-sdk';
 import { MediaUploadInputDto, SeasonsBridgeService } from './seasons-bridge.service';
 
 @ApiTags('seasons')
