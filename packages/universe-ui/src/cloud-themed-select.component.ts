@@ -58,14 +58,14 @@ export interface CloudSelectOption<T = string | null> {
 .ls-check{color:rgb(var(--lemon-primary-rgb,var(--c-primary,112 118 0)));flex-shrink:0}
 .ls-chev{color:rgb(var(--lemon-text-muted-rgb,var(--c-on-surface-variant,124 132 146)));transition:transform 150ms;flex-shrink:0;display:inline-flex;align-items:center}.ls-chev--open{transform:rotate(180deg)}
 .ls-bd{position:fixed;inset:0;z-index:60}
-.ls-panel{position:absolute;z-index:70;border-radius:1rem;padding:.375rem;display:flex;flex-direction:column;gap:.25rem;max-width:calc(100vw - 1.5rem);background:rgb(var(--lemon-tile-rgb,var(--c-surface-container-lowest,255 255 255)));border:1px solid var(--lemon-tile-border,rgba(15,23,42,.16));box-shadow:var(--lemon-panel-shadow,0 12px 32px -6px rgba(15,23,42,.22));contain:layout style paint}
+.ls-panel{position:absolute;z-index:70;border-radius:1rem;padding:.375rem;display:flex;flex-direction:column;gap:.25rem;max-width:calc(100vw - 1.5rem);max-height:20rem;background:rgb(var(--lemon-tile-rgb,var(--c-surface-container-lowest,255 255 255)));border:1px solid var(--lemon-tile-border,rgba(15,23,42,.16));box-shadow:var(--lemon-panel-shadow,0 12px 32px -6px rgba(15,23,42,.22));contain:layout style paint}
 :where(.ls-panel){width:18rem}.ls-panel--down{top:calc(100% + .375rem)}.ls-panel--up{bottom:calc(100% + .375rem)}.ls-panel--left{left:0}.ls-panel--right{right:0}
-.ls-swrap{padding:.125rem .25rem .25rem;border-bottom:1px solid var(--lemon-tile-border,rgba(15,23,42,.12))}
+.ls-swrap{flex:none;padding:.125rem .25rem .25rem;border-bottom:1px solid var(--lemon-tile-border,rgba(15,23,42,.12))}
 .ls-sbox{display:flex;align-items:center;gap:.375rem;padding:.375rem .625rem;border-radius:.75rem;background:rgb(var(--lemon-control-rgb,var(--c-surface-container-low,248 250 252)));border:1px solid var(--lemon-control-border,rgba(15,23,42,.14))}
 .ls-sbox:focus-within{border-color:rgb(var(--lemon-primary-rgb,var(--c-primary,112 118 0))/.55)}
 .ls-sinput{width:100%;background:transparent;border:0;font-size:12px;color:rgb(var(--lemon-text-main-rgb,var(--c-on-surface,56 58 66)));outline:none}
 .ls-sinput::placeholder{color:rgb(var(--lemon-text-muted-rgb,var(--c-on-surface-variant,124 132 146)))}
-.ls-list{display:flex;flex-direction:column;gap:.125rem;max-height:16rem;overflow-y:auto;overscroll-behavior:contain;will-change:scroll-position;contain:layout style paint;padding-right:.125rem}
+.ls-list{display:flex;flex-direction:column;gap:.125rem;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;will-change:scroll-position;contain:layout style paint;padding-right:.125rem}
 .ls-opt{width:100%;text-align:left;padding:.45rem .625rem;border-radius:.75rem;border:1px solid transparent;background:transparent;color:rgb(var(--lemon-text-secondary-rgb,var(--c-on-surface-variant,92 99 112)));display:flex;align-items:center;justify-content:space-between;gap:.625rem;cursor:pointer;contain:layout style}
 .ls-opt:hover,.ls-opt--hi{background:rgb(var(--lemon-control-hover-rgb,var(--c-surface-container-low,241 245 249)));color:rgb(var(--lemon-text-main-rgb,var(--c-on-surface,56 58 66)))}
 .ls-opt--sel{background:var(--lemon-primary-bg,rgb(var(--c-primary-container,242 214 117)/.35));border-color:var(--lemon-primary-border,rgb(var(--c-primary,112 118 0)/.35));color:rgb(var(--lemon-text-main-rgb,var(--c-on-surface,56 58 66)));font-weight:700}
@@ -185,10 +185,12 @@ export interface CloudSelectOption<T = string | null> {
         <div class="ls-bd" (click)="close()" aria-hidden="true"></div>
 
         <div
+          #panelEl
           role="listbox"
           [attr.aria-label]="ariaLabel()"
           class="ls-panel"
           [class]="panelClass()"
+          [style.max-height.px]="panelMaxHeightPx()"
           (click)="$event.stopPropagation()"
         >
           @if (searchable()) {
@@ -347,6 +349,9 @@ export class CloudThemedSelectComponent<T = string | null> {
   readonly searchQuery = signal<string>('');
   readonly highlightedIndex = signal<number>(0);
   readonly keyboardNavActive = signal<boolean>(false);
+  readonly effectivePlacement = signal<'down' | 'up' | null>(null);
+  readonly effectiveAlign = signal<'left' | 'right' | null>(null);
+  readonly panelMaxHeightPx = signal<number | null>(null);
 
   private readonly indexedOptions = computed(() =>
     this.options().map((opt) => ({
@@ -379,8 +384,10 @@ export class CloudThemedSelectComponent<T = string | null> {
   });
 
   readonly panelPositionClass = computed<string>(() => {
-    const vertical = this.placement() === 'up' ? 'ls-panel--up' : 'ls-panel--down';
-    const horizontal = this.align() === 'right' ? 'ls-panel--right' : 'ls-panel--left';
+    const dir = this.effectivePlacement() ?? this.placement();
+    const horz = this.effectiveAlign() ?? this.align();
+    const vertical = dir === 'up' ? 'ls-panel--up' : 'ls-panel--down';
+    const horizontal = horz === 'right' ? 'ls-panel--right' : 'ls-panel--left';
     return `${vertical} ${horizontal}`;
   });
 
@@ -413,11 +420,19 @@ export class CloudThemedSelectComponent<T = string | null> {
             });
           }
         };
+        const onViewportChange = () => {
+          this.ngZone.run(() => this.recomputePanelBounds());
+        };
+        const vv = typeof window !== 'undefined' ? window.visualViewport : null;
         this.doc.addEventListener('click', onDocClick);
         this.doc.addEventListener('keydown', onDocKeydown);
+        window?.addEventListener('resize', onViewportChange);
+        vv?.addEventListener('resize', onViewportChange);
         onCleanup(() => {
           this.doc.removeEventListener('click', onDocClick);
           this.doc.removeEventListener('keydown', onDocKeydown);
+          window?.removeEventListener('resize', onViewportChange);
+          vv?.removeEventListener('resize', onViewportChange);
         });
       });
     });
@@ -453,6 +468,9 @@ export class CloudThemedSelectComponent<T = string | null> {
   toggle(event?: MouseEvent): void {
     event?.stopPropagation();
     const next = !this.isOpen();
+    if (next) {
+      this.recomputePanelBounds();
+    }
     this.isOpen.set(next);
     if (next) {
       this.searchQuery.set('');
@@ -461,6 +479,7 @@ export class CloudThemedSelectComponent<T = string | null> {
       this.highlightedIndex.set(selectedIdx >= 0 ? selectedIdx : 0);
       this.ngZone.runOutsideAngular(() => {
         requestAnimationFrame(() => {
+          this.ngZone.run(() => this.recomputePanelBounds());
           if (this.searchable()) {
             this.searchInputEl()?.nativeElement.focus({ preventScroll: true });
           }
@@ -469,6 +488,10 @@ export class CloudThemedSelectComponent<T = string | null> {
           }
         });
       });
+    } else {
+      this.panelMaxHeightPx.set(null);
+      this.effectivePlacement.set(null);
+      this.effectiveAlign.set(null);
     }
   }
 
@@ -476,6 +499,42 @@ export class CloudThemedSelectComponent<T = string | null> {
     this.isOpen.set(false);
     this.searchQuery.set('');
     this.keyboardNavActive.set(false);
+    this.panelMaxHeightPx.set(null);
+    this.effectivePlacement.set(null);
+    this.effectiveAlign.set(null);
+  }
+
+  private recomputePanelBounds(): void {
+    if (typeof window === 'undefined') return;
+    const btn = this.triggerBtnEl()?.nativeElement;
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const vpTop = vv?.offsetTop ?? 0;
+    const vpHeight = vv?.height ?? window.innerHeight;
+    const vpBottom = vpTop + vpHeight;
+    const vpWidth = vv?.width ?? window.innerWidth;
+
+    const spaceAbove = Math.max(0, rect.top - vpTop - 14);
+    const spaceBelow = Math.max(0, vpBottom - rect.bottom - 14);
+    let dir = this.placement();
+    if (dir === 'up' && spaceAbove < 140 && spaceBelow > spaceAbove + 30) {
+      dir = 'down';
+    } else if (dir === 'down' && spaceBelow < 140 && spaceAbove > spaceBelow + 30) {
+      dir = 'up';
+    }
+    const available = dir === 'up' ? spaceAbove : spaceBelow;
+    this.effectivePlacement.set(dir);
+    this.panelMaxHeightPx.set(Math.max(110, Math.min(320, Math.floor(available))));
+
+    const estPanelWidth = Math.min(288, vpWidth - 24);
+    let align = this.align();
+    if (align === 'left' && rect.left + estPanelWidth > vpWidth - 12 && rect.right - estPanelWidth >= 12) {
+      align = 'right';
+    } else if (align === 'right' && rect.right - estPanelWidth < 12 && rect.left + estPanelWidth <= vpWidth - 12) {
+      align = 'left';
+    }
+    this.effectiveAlign.set(align);
   }
 
   onSearchInput(event: Event): void {
@@ -492,7 +551,14 @@ export class CloudThemedSelectComponent<T = string | null> {
     const list = this.listEl()?.nativeElement;
     if (!list) return;
     const item = list.children[index] as HTMLElement | undefined;
-    item?.scrollIntoView({ block: 'nearest' });
+    if (!item) return;
+    const itemTop = item.offsetTop;
+    const itemBottom = itemTop + item.offsetHeight;
+    if (itemTop < list.scrollTop) {
+      list.scrollTop = itemTop;
+    } else if (itemBottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = Math.max(0, itemBottom - list.clientHeight);
+    }
   }
 
   selectOption(opt: CloudSelectOption<T>): void {

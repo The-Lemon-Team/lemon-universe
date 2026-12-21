@@ -138,6 +138,9 @@ import { CloudSelectOption, CloudThemedSelectComponent } from './cloud-themed-se
         #textInput
         class="lemon-composer-text"
         rows="2"
+        [style.min-height.px]="minInputHeight()"
+        [style.max-height.px]="maxInputHeight()"
+        [style.resize]="autoResize() ? 'none' : 'vertical'"
         [placeholder]="placeholder()"
         [value]="text()"
         [disabled]="disabled()"
@@ -182,6 +185,11 @@ export class ChatComposerComponent {
   readonly sendLabel = input('Отправить');
   readonly disabled = input(false);
   readonly busy = input(false);
+  readonly enterToSend = input(false);
+  readonly allowEmptyText = input(false);
+  readonly autoResize = input(false);
+  readonly minInputHeight = input(36);
+  readonly maxInputHeight = input(120);
 
   readonly send = output<ChatSendEvent>();
   readonly actorChange = output<string | null>();
@@ -202,14 +210,26 @@ export class ChatComposerComponent {
       imageUrl: actor.avatarUrl ?? null,
     })),
   );
-  readonly canSend = computed(() => !this.disabled() && !this.busy() && Boolean(this.text().trim()));
+  readonly canSend = computed(
+    () => !this.disabled() && !this.busy() && (Boolean(this.text().trim()) || this.allowEmptyText()),
+  );
 
   focus(): void {
     this.textInput()?.nativeElement.focus();
   }
 
+  private resizeTextarea(): void {
+    if (!this.autoResize()) return;
+    const el = this.textInput()?.nativeElement;
+    if (!el) return;
+    el.style.height = 'auto';
+    const next = Math.max(this.minInputHeight(), Math.min(this.maxInputHeight(), el.scrollHeight));
+    el.style.height = `${next}px`;
+  }
+
   setText(event: Event): void {
     this.text.set((event.target as HTMLTextAreaElement).value);
+    this.resizeTextarea();
   }
 
   setTags(event: Event): void {
@@ -226,9 +246,30 @@ export class ChatComposerComponent {
       this.cancel.emit();
       return;
     }
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      this.submit();
+    if (event.key === 'Enter') {
+      if (this.enterToSend()) {
+        if (event.shiftKey || event.ctrlKey || event.metaKey) {
+          if (event.ctrlKey || event.metaKey) {
+            event.preventDefault();
+            const el = event.target as HTMLTextAreaElement;
+            const start = el.selectionStart ?? el.value.length;
+            const end = el.selectionEnd ?? el.value.length;
+            const next = `${el.value.slice(0, start)}\n${el.value.slice(end)}`;
+            el.value = next;
+            el.selectionStart = el.selectionEnd = start + 1;
+            this.text.set(next);
+            this.resizeTextarea();
+          }
+          return;
+        }
+        event.preventDefault();
+        this.submit();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        this.submit();
+      }
     }
   }
 
@@ -244,5 +285,9 @@ export class ChatComposerComponent {
     this.send.emit(payload);
     this.text.set('');
     this.tagsText.set('');
+    const el = this.textInput()?.nativeElement;
+    if (el && this.autoResize()) {
+      el.style.height = `${this.minInputHeight()}px`;
+    }
   }
 }
